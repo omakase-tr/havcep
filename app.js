@@ -642,7 +642,7 @@ ${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgile
 <p class="tiny mut center" style="margin-top:8px">Aktardıktan sonra iki telefon ayrı çalışır; birinde yapılan değişiklik diğerine kendiliğinden geçmez. Güncel hâli tekrar paylaşabilirsin.</p>`, { nav: false });
 }
 function shell(title, body, { back, step, nav = true } = {}) {
-  return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">${step}</span>` : ""}</header>
+  return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
 }
 function tabbar() {
@@ -701,6 +701,8 @@ ${line("Standart · boya göre içerik", `${tl(D.pStd, 0)}/ay`)}${line("Kişisel
 <p class="tiny ${wBad ? "err" : "mut"}" id="size" style="margin-top:6px">${wBad ? "0,5 ile 100 kg arasında bir değer gir." : d.weight ? "Boyut sınıfı: " + sizeClass(d.weight) : ""}</p>
 <label class="f" for="paw">Pati ölçüsü (mm) <span class="mut nocap">ayakkabı bedeni için</span></label><input id="paw" type="text" inputmode="decimal" value="${esc(d.paw || "")}" placeholder="Örn. 48" autocomplete="off">
 <p class="tiny ${d.paw && !validPaw(d.paw) ? "err" : "mut"}" id="pawHint" style="margin-top:6px">${d.paw && !validPaw(d.paw) ? "15 ile 130 mm arasında bir değer gir." : d.paw ? pawText(d.paw) : PAW_HELP}</p>
+<div class="chips" style="margin-top:6px">${chip("Şimdi ölçemiyorum, sonra eklerim", !!d.pawLater && !d.paw, 'id="pawLater"')}</div>
+${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun değil. İlk kutu hazırlanmadan önce Profil'den eklemeni hatırlatacağız; balon ayakkabının bedeni buna göre seçilir.</p>` : ""}
 <label class="f">Cinsiyet</label><div class="seg" data-field="sex">${seg([["disi", "Dişi"], ["erkek", "Erkek"]], d.sex)}</div>
 <button type="button" class="btn" id="next" ${ob1Ok() ? "" : "disabled"}>Devam</button>
 <p class="tiny mut center" id="nextHint" style="margin-top:6px">${ob1Hint()}</p>`, { back: "welcome", step: "1/4", nav: false });
@@ -723,7 +725,7 @@ ${line("Standart · boya göre içerik", `${tl(D.pStd, 0)}/ay`)}${line("Kişisel
     const rec = basketTotals(has ? stripBlocked(S.basket)[0] : recommend());
     return shell("Paketini seç", `
 <button type="button" class="card pick ${S.plan === "std" ? "sel" : ""}" data-plan="std" aria-pressed="${S.plan === "std"}"><h3>Standart <span class="price">${tl(D.pStd, 0)}<small>/ay</small></span></h3>
-<p class="small mut">${D.cepStd} cep. İçerik ${esc(S.dog.name || "köpeğin")} boyuna göre seçilir (${dogSize()} boy), alerji uyarlaması yapılır; fiyat değişmez.</p>
+<p class="small mut">${D.cepStd} cep. İçerik ${S.dog.name ? esc(gen(S.dog.name)) : "köpeğin"} boyuna göre seçilir (${dogSize()} boy), alerji uyarlaması yapılır; fiyat değişmez.</p>
 <ul class="dots">${SELLABLE.filter((i) => qs(i)).map((i) => `<li>${qs(i)} × ${esc(nmB(i))}</li>`).join("")}<li><b>${HEDIYE} özel hediye</b></li></ul></button>
 <button type="button" class="card pick ${S.plan === "kis" ? "sel" : ""}" data-plan="kis" aria-pressed="${S.plan === "kis"}"><h3>Kişiselleştirilmiş <span class="price"><small>${has ? "sepetin" : "önerilen"}</small> ${tl(rec.total, 0)}<small>/ay</small></span></h3>
 <p class="small mut">Ürünleri ve adetlerini sen seçersin, fiyat anında hesaplanır. İstersen sadece bir kutuya tek seferlik ürün de eklersin.</p>
@@ -836,6 +838,8 @@ ${demoLink}`);
       return `<button type="button" class="pocket ${cls} ${k === sel ? "sel" : ""} ${q.gift ? "giftp" : ""}" data-cep="${k}" ${future ? "disabled" : ""} aria-label="${k}. cep${future ? ", henüz açılmadı" : open ? ", açıldı: " + esc(pocketTitle(q)) : ", açılmayı bekliyor"}">
 <span class="flap"></span><span class="num">${k}</span>${open ? `<span class="ico">${picon(pocketIconKey(q), 26)}</span>` : future ? `<span class="lk">${LOCK}</span>` : `<span class="tap">${todayC ? "bugün" : "aç"}</span>`}${r === "bayildi" ? '<span class="heart"></span>' : ""}</button>`;
     }).join("");
+    const missed = list.map((_, i) => i + 1).filter((k) => k < dayIdx && k !== sel && !isOpen(k));
+    const catchUp = missed.length ? `<div class="catch" role="status"><span><b>${missed.length}</b> cep açılmayı bekliyor</span><button type="button" class="link sm" data-cep="${missed[0]}">${missed[0]}. cebe git ›</button></div>` : "";
     let main;
     if (!isOpen(sel)) {
       main = `<div class="card todaycard closed"><p class="tiny mut">${sel === dayIdx ? "Bugünün cebi" : `${sel}. cep · açmayı unutmuşsun`}</p>
@@ -860,6 +864,7 @@ ${S.ratings[rk] === "sevmedi" && p.c && !p.gift ? `<p class="tiny mut" style="ma
 <p class="tiny">${openedN}/${list.length} cep açıldı</p></div></div>
 ${reminderBanner()}
 ${main}
+${catchUp}
 <div class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><h3>Takvim</h3><span class="legend"><i class="lg open"></i>açıldı <i class="lg today"></i>bugün <i class="lg lock"></i>yakında</span></div>
 <div class="pockets">${cells}</div></div>
 ${tomorrow}
@@ -952,12 +957,20 @@ ${rows || `<p class="small mut center" style="margin:16px 0">Henüz kayıt yok. 
       spark = `<svg class="spark" viewBox="0 0 300 60" role="img" aria-label="Kilo geçmişi"><polyline points="${pts}" fill="none" stroke="#2E5E4E" stroke-width="2.5"/></svg><p class="tiny mut">${w.map((x) => String(x.kg).replace(".", ",")).join(" → ")} kg</p>`;
     }
     return shell("Profil", `
-<div class="card center">${DOG}<h3 style="justify-content:center">${esc(d.name)}</h3><p class="small mut">${esc(d.breed || "Irk girilmedi")} · ${ageText(d.birth) || "yaş girilmedi"} · ${esc(String(d.weight).replace(".", ","))} kg (${sizeClass(d.weight)})${validPaw(d.paw) ? ` · pati ${esc(String(d.paw).replace(".", ","))} mm (${bootSize(d.paw)})` : ""}</p>${toyPrefText() ? `<p class="tiny mut" style="margin-top:4px">Sevdiği oyuncaklar: ${esc(toyPrefText())}</p>` : ""}</div>
+<div class="card center">${DOG}<h3 style="justify-content:center">${esc(d.name)}</h3><p class="small mut">${esc(d.breed || "Irk girilmedi")} · ${ageText(d.birth) || "yaş girilmedi"} · ${esc(String(d.weight).replace(".", ","))} kg (${sizeClass(d.weight)})${validPaw(d.paw) ? ` · pati ${esc(String(d.paw).replace(".", ","))} mm (${bootSize(d.paw)})` : ""}</p>${toyPrefText() ? `<p class="tiny mut" style="margin-top:4px">Sevdiği oyuncaklar: ${esc(toyPrefText())}</p>` : ""}${S._editDog ? `<div class="pedit"><label class="f" for="pName">Adı</label><input id="pName" value="${esc(S._pName || "")}" maxlength="30" autocomplete="off">
+<label class="f" for="pBirth">Doğum tarihi</label><input id="pBirth" type="date" value="${esc(S._pBirth || "")}" max="${iso(today())}" min="1995-01-01">
+<label class="f">Cinsiyet</label><div class="seg" data-field="sex" data-live="quiet">${seg([["disi", "Dişi"], ["erkek", "Erkek"]], d.sex)}</div>
+${S._pErr ? `<p class="tiny err" style="margin-top:6px">${esc(S._pErr)}</p>` : ""}
+<div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="saveDog">Kaydet</button><button type="button" class="btn sm ghost" id="cancelDog">Vazgeç</button></div></div>` : `<button type="button" class="link sm" id="editDog" style="margin-top:8px">Adı, doğum tarihi, cinsiyet: düzenle</button>`}</div>
+<h2 class="sec">Sağlık</h2>
 <div class="card"><h3>Kilo</h3>${spark}<div class="row" style="margin-top:8px"><input id="newW" type="text" inputmode="decimal" placeholder="Yeni kilo (kg)" aria-label="Yeni kilo" autocomplete="off"><button type="button" class="btn sm" id="saveW">Kaydet</button></div></div>
 ${S._wNote ? `<div class="alert warn">${S._wNote}</div>` : ""}
 <div class="card"><h3>Pati ölçüsü</h3><p class="tiny mut">${PAW_HELP} Her kutudaki balon ayakkabının bedeni buna göre seçilir.</p><div class="row" style="margin-top:8px"><input id="pawP" type="text" inputmode="decimal" value="${esc(d.paw || "")}" placeholder="mm" aria-label="Pati ölçüsü (mm)" autocomplete="off"><button type="button" class="btn sm" id="savePaw">Kaydet</button></div>
 <p class="tiny ${d.paw && !validPaw(d.paw) ? "err" : "mut"}" id="pawPHint" style="margin-top:6px">${validPaw(d.paw) ? pawText(d.paw) : d.paw ? "15 ile 130 mm arasında bir değer gir." : "Henüz girilmedi."}</p></div>
+<label class="f">Alerjiler</label><div class="chips" data-multi="allergies" data-live="1">${ALLERGENS.map(([k, l]) => chip(l, d.allergies.includes(k), `data-v="${k}"`)).join("")}</div>
+<p class="tiny mut" style="margin-top:6px">Seçilen içerikleri barındıran ürünler kutuna hiç girmez.</p>
 ${S.pendingBasket ? `<div class="alert info">Profil değişikliğine göre yeni bir sepet önerisi hazır: ${tl(basketTotals(S.pendingBasket).total)}/ay (şu an ${tl(monthlyPrice())}). <button type="button" class="btn sm" id="reviewRec" style="margin-top:8px">İncele ve onayla</button></div>` : ""}
+<h2 class="sec">Karakter ve tercihler</h2>
 <label class="f">Irk</label>${breedPicker()}
 <label class="f">Çiğneme alışkanlığı</label><div class="seg" data-field="chew" data-live="1">${seg([["hafif", "Hafif"], ["orta", "Orta"], ["guclu", "Güçlü"]], d.chew)}</div>
 <label class="f">Evden yemek</label><div class="seg" data-field="homeFood" data-live="1">${seg([["hayir", "Hayır"], ["bazen", "Bazen"], ["duzenli", "Düzenli"]], d.homeFood)}</div>
@@ -969,7 +982,6 @@ ${S.pendingBasket ? `<div class="alert info">Profil değişikliğine göre yeni 
 <label class="f" for="toyNote">Açıklama <span class="mut nocap">(isteğe bağlı)</span></label>
 <textarea id="toyNote" rows="3" maxlength="${NOTE_MAX}" placeholder="Örn. Gıcırtılı toplara bayılır, peluşları 5 dakikada parçalar. Halat oyuncakla çekişmeyi sever.">${esc(d.toyNote || "")}</textarea>
 <p class="tiny mut" style="display:flex;justify-content:space-between;margin-top:4px"><span id="noteSaved">${d.toyNote ? "Kaydedildi" : "Yazdıkların otomatik kaydedilir."}</span><span id="noteCount">${(d.toyNote || "").length}/${NOTE_MAX}</span></p></div>
-<label class="f">Alerjiler</label><div class="chips" data-multi="allergies" data-live="1">${ALLERGENS.map(([k, l]) => chip(l, d.allergies.includes(k), `data-v="${k}"`)).join("")}</div>
 ${window.claude ? "" : `<div class="card"><h3>Eşinle ya da başka telefonla paylaş</h3><p class="tiny mut">${esc(gen(S.dog.name))} profili, kutun ve aşı kayıtları bir bağlantıya dönüşür. Bağlantıyı diğer telefonda açınca bilgiler oraya aktarılır.</p>
 <button type="button" class="btn sm" id="shareData" style="margin-top:8px">Paylaşım bağlantısı oluştur</button>
 ${S._shareLink ? `<textarea id="shareOut" rows="3" readonly aria-label="Paylaşım bağlantısı" style="margin-top:8px;font-size:12px">${esc(S._shareLink)}</textarea><p class="tiny mut" style="margin-top:4px">Bağlantıda adres ve köpek bilgilerin var; yalnızca güvendiğin kişiyle paylaş.</p>` : ""}</div>`}
@@ -1010,13 +1022,14 @@ ${S._reason === "Köpeğim sevmedi" ? `<div class="alert warn">Profilden çiğne
 }
 
 /* ------------------------------------------------------------ onboarding doğrulama */
-const ob1Ok = () => S.dog.name.trim().length > 0 && validWeight(S.dog.weight) && validPaw(S.dog.paw) && !!S.dog.breed;
+const pawOk = () => validPaw(S.dog.paw) || (S.dog.pawLater && !S.dog.paw);
+const ob1Ok = () => S.dog.name.trim().length > 0 && validWeight(S.dog.weight) && pawOk() && !!S.dog.breed;
 function ob1Hint() {
   const m = [];
   if (!S.dog.name.trim()) m.push("adını");
   if (!S.dog.breed) m.push("ırkını");
   if (!validWeight(S.dog.weight)) m.push("kilosunu");
-  if (!validPaw(S.dog.paw)) m.push("pati ölçüsünü");
+  if (!pawOk()) m.push("pati ölçüsünü");
   return m.length ? `Devam etmek için ${m.join(", ")} gir.` : "";
 }
 // aşı formundaki yazılanlar yeniden çizimde kaybolmasın
@@ -1117,6 +1130,7 @@ document.addEventListener("click", (e) => {
     return set({ step: ds.go });
   }
   if (S._adv) keepAdvForm();
+  if (S._editDog) { const a = $("#pName"), b = $("#pBirth"); if (a) S._pName = a.value; if (b) S._pBirth = b.value; }
   if (ds.advfor) return set({ _advFor: ds.advfor, _advErr: "" });
   if (ds.advsize) return set({ _advSize: ds.advsize });
   if (ds.advq) return set({ _advQty: Math.min(ADV_MAX, Math.max(1, (S._advQty || 1) + +ds.advq)) });
@@ -1187,6 +1201,15 @@ document.addEventListener("click", (e) => {
   }
 
   switch (el.id) {
+    case "pawLater": { const pw = $("#paw"); if (pw) S.dog.paw = pw.value.replace(",", ".").trim(); set({ dog: { ...S.dog, pawLater: !(S.dog.pawLater && !S.dog.paw), paw: "" } }); break; }
+    case "editDog": set({ _editDog: true, _pName: S.dog.name, _pBirth: S.dog.birth, _pErr: "" }); break;
+    case "cancelDog": set({ _editDog: false, _pErr: "" }); break;
+    case "saveDog": {
+      const nm2 = (S._pName || "").trim(), b = S._pBirth || "";
+      if (!nm2) { set({ _pErr: "Adını boş bırakma." }); break; }
+      if (b && (b > iso(today()) || b < "1995-01-01")) { set({ _pErr: "Doğum tarihi bugünden sonra olamaz." }); break; }
+      set({ dog: { ...S.dog, name: nm2.slice(0, 30), birth: b }, _editDog: false, _pErr: "" }); toast("Bilgiler güncellendi."); break;
+    }
     case "shareData": {
       packState().then(async (code) => {
         const url = shareLink(code);

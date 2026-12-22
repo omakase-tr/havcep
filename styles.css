@@ -221,3 +221,10 @@ nav.tabbar button{position:relative}
 .fact .actcard .logo{border-radius:10px;flex:none}
 @media (prefers-reduced-motion:reduce){.sp-in{animation:none}.splash{transition:none}}
 @media(max-width:599px){.phone{padding-top:env(safe-area-inset-top)}}
+/* v0.9 deneyim: kayıt ilerleme çubuğu, profil bölümleri */
+.prog{height:4px;background:var(--line);margin:0 18px;border-radius:4px;overflow:hidden;flex:none}
+.prog i{display:block;height:100%;background:#D9822B;border-radius:4px;transition:width .3s ease}
+h2.sec{font-size:18px;font-weight:800;color:var(--green2);margin:26px 2px 2px}
+.pedit{text-align:left;margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
+@media (prefers-reduced-motion:reduce){.prog i{transition:none}}
+.catch{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--cream2);border-radius:14px;padding:10px 14px;margin:8px 0;font-size:14px}
