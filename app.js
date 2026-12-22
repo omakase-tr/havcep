@@ -37,7 +37,7 @@ const VACCINE_GROUPS = [
   ]],
 ];
 const VACCINE_TYPES = VACCINE_GROUPS.flatMap(([, l]) => l.map(([n]) => n));
-const vacGroupOf = (name) => { const g = (VACCINE_GROUPS.find(([, l]) => l.some(([n]) => n === name)) || ["Kendi eklediğin"])[0]; return g === name ? "Aşı" : g; };
+const vacGroupOf = (name) => { const g = (VACCINE_GROUPS.find(([, l]) => l.some(([n]) => n === name || n.split(" (")[0] === name)) || ["Kendi eklediğin"])[0]; return g === name ? "Aşı" : g; };
 const REMIND_HOUR = 9;
 const LOCK_DAYS = 5; // ödeme ve sepet kilidi teslimattan kaç gün önce
 const DAILY_TIPS = {
@@ -303,12 +303,13 @@ function syncBilling() {
   if (S.step !== "app") return;
   const t = today(); let ch = false;
   if (S.skipNext) { const keep = S.skipDate; S.skipDate = null; S.skipDate = keep || iso(scheduleFrom(t)); delete S.skipNext; ch = true; } // eski kayıt
-  if (S.paidFor && pd(S.paidFor) <= t) { S.lastBox = S.paidFor; S.paidFor = null; ch = true; }
+  if (S.paidFor && pd(S.paidFor) <= t) { S.lastBox = S.paidFor; S.paidFor = null; ch = true; awardBox(S.lastBox); }
   if (S.skipDate && addDays(pd(S.skipDate), 31) < t) { S.skipDate = null; ch = true; }
   if (!S.paidFor && S.status === "active" && S.startedAt) {
     const d = scheduleFrom(t);
     if (chargeDateOf(d) <= t && pd(S.startedAt) <= chargeDateOf(d)) { S.paidFor = iso(d); ch = true; }
   }
+  if (S.lastBox && inSeason(pd(S.lastBox)) && !(S.points || []).some((x) => x.k === "kutu:" + S.lastBox)) awardBox(S.lastBox);
   if (ch) save();
 }
 const chargeDateOf = (d) => addDays(d, -LOCK_DAYS);
@@ -664,6 +665,68 @@ ${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgile
 <button type="button" class="btn" id="doImport">Aktar</button><button type="button" class="btn ghost" id="noImport">Vazgeç</button>
 <p class="tiny mut center" style="margin-top:8px">Aktardıktan sonra iki telefon ayrı çalışır; birinde yapılan değişiklik diğerine kendiliğinden geçmez. Güncel hâli tekrar paylaşabilirsin.</p>`, { nav: false });
 }
+/* ---------------------------------------------- puanlar ve 12 aylık yarışma */
+// Sezon tarihleri kampanya takvimine göre buradan değiştirilir.
+const SEASON = { no: 1, start: "2026-12-01", end: "2027-11-30" };
+const VAC_CAP = 10; // sezonda puan veren en fazla aşı kaydı
+const RULES = [
+  ["Aylık kutu", "Teslim alınan her kutu", "100"],
+  ["3 ay kesintisiz", "Üç kutu arka arkaya gelince bonus", "150"],
+  ["Aşı yapıldı", "Aşıyı gününde (±7 gün) yapıldı olarak işaretle; sonradan 25", "50"],
+  ["Aşı kaydı", `Yapıldığı tarihiyle eklenen kayıt (sezonda en çok ${VAC_CAP})`, "20"],
+  ["Cep açma", "Cebi kendi gününde aç; sonradan açınca 2", "5"],
+  ["Cep puanlama", "Açtığın cebe Bayıldı / İdare / Sevmedi de", "3"],
+  ["Aylık kilo", "Ayda bir kilo kaydı", "10"],
+  ["Profilini tamamla", "Pati ölçüsü, oyuncak türü ve boyu (bir kez)", "30"],
+  ["Advent takvimi", "Her sipariş", "50"],
+  ["Eşinle paylaş", "Paylaşım bağlantısı oluştur (bir kez)", "20"],
+];
+const inSeason = (d = today()) => iso(d) >= SEASON.start && iso(d) <= SEASON.end;
+const seasonPts = () => (S.points || []).filter((x) => x.d >= SEASON.start && x.d <= SEASON.end);
+const totalPts = () => seasonPts().reduce((a, x) => a + x.p, 0);
+function award(key, pts, why) {
+  if (S.step !== "app" || !inSeason()) return 0;
+  const list = S.points || [];
+  if (list.some((x) => x.k === key)) return 0;
+  if (key.startsWith("vac:") && list.filter((x) => x.k.startsWith("vac:")).length >= VAC_CAP) return 0;
+  S.points = [...list, { k: key, p: pts, w: why, d: iso(today()) }];
+  save(); pointPop(pts, why);
+  return pts;
+}
+function pointPop(pts, why) {
+  const el = document.createElement("div");
+  el.className = "ppop"; el.setAttribute("role", "status");
+  el.innerHTML = `<b>+${pts}</b> puan<span>${esc(why)}</span>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add("out"), 1500); setTimeout(() => el.remove(), 1900);
+}
+// Kutu teslim puanı ve 3 aylık seri bonusu
+function awardBox(date) {
+  if (!award("kutu:" + date, 100, "Aylık kutu teslim alındı")) return;
+  const boxes = (S.points || []).filter((x) => x.k.startsWith("kutu:")).map((x) => x.k.slice(5)).sort();
+  let run = 1;
+  for (let i = boxes.length - 1; i > 0; i--) { if ((pd(boxes[i]) - pd(boxes[i - 1])) / 864e5 <= 40) run++; else break; }
+  if (run % 3 === 0) award("seri:" + date, 150, "3 ay kesintisiz abonelik");
+}
+// Yaklaşan ya da geçmiş (60 güne kadar) aşı, son 30 günde yapılmadıysa "yapıldı" işaretlenebilir
+function vacMarkable(v) {
+  if (!v.next) return false;
+  const d = Math.round((pd(v.next) - today()) / 864e5);
+  if (d > 3 || d < -60) return false;
+  return !(v.done && (today() - pd(v.done)) / 864e5 < 30);
+}
+const profileComplete = () => validPaw(S.dog.paw) && (S.dog.toys || []).length > 0 && !!S.dog.toySize;
+// Puan kazanılabilecek açık işler (Puanlar ekranında kısayol olarak)
+function pointChances() {
+  const out = [];
+  S.vaccines.forEach((v, i) => { if (vacMarkable(v)) { const d = Math.round((pd(v.next) - today()) / 864e5); if (d <= 3 && d >= -60) out.push(`<button type="button" class="chance" data-vacdone="${i}"><span>${esc(v.name)} yapıldı mı?</span><b>+${Math.abs(d) <= 7 ? 50 : 25}</b></button>`); } });
+  const ym = iso(today()).slice(0, 7);
+  if (!(S.points || []).some((x) => x.k === "kilo:" + ym)) out.push(`<button type="button" class="chance" data-tab="profil"><span>Bu ayın kilosunu gir</span><b>+10</b></button>`);
+  if (!profileComplete()) out.push(`<button type="button" class="chance" data-tab="profil"><span>Profilini tamamla (pati, oyuncak)</span><b>+30</b></button>`);
+  if (!(S.points || []).some((x) => x.k === "paylas")) out.push(`<button type="button" class="chance" data-tab="profil"><span>Bilgileri eşinle paylaş</span><b>+20</b></button>`);
+  return out;
+}
+
 /* ---------------------------------------------- ilk açılış tanıtımı */
 const TOUR = [
   { tab: "takvim", title: "Her gün bir cep", text: () => `Kutu gelince Takvim sekmesinde her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
@@ -682,9 +745,9 @@ function shell(title, body, { back, step, nav = true } = {}) {
   return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
 }
-const tabOn = (k) => S.tab === k || (k === "profil" && S.tab === "abone");
+const tabOn = (k) => S.tab === k || (k === "profil" && (S.tab === "abone" || S.tab === "puan"));
 // Profil sekmesinin içindeki iki bölüm: köpeğin profili ve abonelik
-const subnav = () => `<div class="seg subnav" role="tablist" aria-label="Profil bölümleri"><button type="button" role="tab" data-tab="profil" class="${S.tab === "profil" ? "on" : ""}" aria-selected="${S.tab === "profil"}">${esc(S.dog.name || "Köpeğim")}</button><button type="button" role="tab" data-tab="abone" class="${S.tab === "abone" ? "on" : ""}" aria-selected="${S.tab === "abone"}">Abonelik</button></div>`;
+const subnav = () => `<div class="seg subnav" role="tablist" aria-label="Profil bölümleri"><button type="button" role="tab" data-tab="profil" class="${S.tab === "profil" ? "on" : ""}" aria-selected="${S.tab === "profil"}">${esc(S.dog.name || "Köpeğim")}</button><button type="button" role="tab" data-tab="abone" class="${S.tab === "abone" ? "on" : ""}" aria-selected="${S.tab === "abone"}">Abonelik</button><button type="button" role="tab" data-tab="puan" class="${S.tab === "puan" ? "on" : ""}" aria-selected="${S.tab === "puan"}">Puanlar</button></div>`;
 function tabbar() {
   const t = [["takvim", "Takvim"], ["kutu", "Kutum"], ["asi", "Aşılar"], ["profil", "Profil"]]; // Abonelik, Profil'in içinde
   const due = dueReminders().length;
@@ -954,7 +1017,9 @@ ${advCard()}`);
       const on = v.remind !== false, canRemind = nx && diff >= 0;
       return `<div class="card vac ${cls}"><div class="vhead"><span class="vic" aria-hidden="true">${IC.asi}</span><div class="vt"><b>${esc(v.name)}</b><span>${esc(vacGroupOf(v.name))}</span></div>${badge}</div>
 <div class="vdates"><div><span>Yapıldı</span><b>${v.done ? fmtDate(v.done) : dash}</b></div><div><span>Sonraki</span><b>${nx ? fmtDate(nx) : dash}</b></div></div>
-<div class="vfoot">${canRemind ? `<button type="button" class="tog ${on ? "on" : ""}" data-remind="${v.idx}" role="switch" aria-checked="${on}"><span></span>Hatırlat</button><button type="button" class="link sm" data-ics="${v.idx}">Takvime ekle</button>` : `<span class="tiny mut">${nx ? "Tarihi geçti" : "Sonraki tarih yok"}</span>`}<button type="button" class="link sm vdel" data-delvac="${v.idx}" aria-label="${esc(v.name)} kaydını sil">Sil</button></div>
+${vacMarkable(v) ? `<button type="button" class="btn sm vdone" data-vacdone="${v.idx}">Yapıldı olarak işaretle <span>+${Math.abs(diff) <= 7 ? 50 : 25} puan</span></button>` : ""}
+${S._vNextFor === v.idx ? `<div class="vnext"><label class="f" for="vNextIn">Sonraki tarih <span class="mut nocap">(karnede yazar)</span></label><div class="row"><input id="vNextIn" type="date" min="${iso(addDays(today(), 1))}"><button type="button" class="btn sm" data-vnextsave="${v.idx}">Kaydet</button></div><p class="tiny err" id="vNextErr"></p></div>` : ""}
+<div class="vfoot">${canRemind ? `<button type="button" class="tog ${on ? "on" : ""}" data-remind="${v.idx}" role="switch" aria-checked="${on}"><span></span>Hatırlat</button><button type="button" class="link sm" data-ics="${v.idx}">Takvime ekle</button>` : (nx ? `<span class="tiny mut">Tarihi geçti</span>` : S._vNextFor === v.idx ? "" : `<button type="button" class="link sm" data-vnextedit="${v.idx}">Sonraki tarihi ekle</button>`)}<button type="button" class="link sm vdel" data-delvac="${v.idx}" aria-label="${esc(v.name)} kaydını sil">Sil</button></div>
 ${canRemind && on ? `<p class="tiny mut vwhen">${fmtShort(addDays(nx, -1))} ve ${fmtShort(nx)}, saat ${REMIND_HOUR}:00</p>` : ""}</div>`;
     }).join("");
     const perm = notifState();
@@ -1033,6 +1098,30 @@ ${S._shareLink ? `<textarea id="shareOut" rows="3" readonly aria-label="Paylaş�
 <p class="tiny mut" style="margin-top:10px">${S.plan === "std" ? "Standart pakette içerik otomatik uyarlanır, fiyat değişmez." : "Kişiselleştirilmiş pakette öneri gelir; fiyat yalnızca sen onaylarsan değişir. Alerjiyle çakışan ürünler hemen çıkarılır."}</p>
 <button type="button" class="link sm" id="tourAgain" style="display:block;margin:14px auto 0">Uygulama tanıtımını tekrar izle</button>
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil ve baştan başla</button>`}`);
+  },
+
+  puan() {
+    const total = totalPts(), start = pd(SEASON.start), end = pd(SEASON.end);
+    const pct = Math.max(0, Math.min(100, ((today() - start) / (end - start)) * 100));
+    const left = Math.max(0, Math.round((end - today()) / 864e5));
+    const ym = iso(today()).slice(0, 7);
+    const month = seasonPts().filter((x) => x.d.slice(0, 7) === ym).reduce((a, x) => a + x.p, 0);
+    const fmtR = (d) => pd(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+    const before = iso(today()) < SEASON.start, after = iso(today()) > SEASON.end;
+    const ch = pointChances();
+    const log = [...seasonPts()].reverse().slice(0, 15);
+    return shell("Profil", `${subnav()}
+<div class="hero ptshero"><p class="tiny">${SEASON.no}. sezon · ${fmtR(SEASON.start)} – ${fmtR(SEASON.end)}</p>
+<div class="ptsbig"><b>${total.toLocaleString("tr-TR")}</b><span>puan</span></div>
+<div class="sbar" aria-label="Sezonun yüzde ${Math.round(pct)} kadarı geçti"><i style="width:${pct}%"></i></div>
+<p class="tiny">${before ? "Sezon henüz başlamadı" : after ? "Sezon bitti; kazanan açıklanacak" : `Sezonun bitmesine ${left} gün · bu ay +${month}`}</p></div>
+<div class="card prize"><span class="pic" aria-hidden="true">${picon("J", 40)}</span><div><h3>Sezon ödülü: sürpriz hediye</h3><p class="small">12 ayın sonunda en çok puanı toplayan abone sürpriz bir hediye kazanır. Sıralama canlı sürümde burada görünecek.</p></div></div>
+${ch.length ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div class="chances">${ch.join("")}</div>` : ""}
+<h2 class="sec">Nasıl puan kazanılır</h2>
+<div class="card rules">${RULES.map(([t, d, p]) => `<div class="rule"><div><b>${t}</b><span>${d}</span></div><em>+${p}</em></div>`).join("")}</div>
+<h2 class="sec">Son kazandıkların</h2>
+<div class="card plog">${log.length ? log.map((x) => `<div class="pl"><div><b>${esc(x.w)}</b><span>${fmtShort(x.d)}</span></div><em>+${x.p}</em></div>`).join("") : `<p class="small mut">Henüz puan yok. Kutun gelince, cepleri açtıkça ve aşılarını işledikçe burada birikir.</p>`}</div>
+<p class="tiny mut" style="margin-top:12px">Bu prototipte puanlar telefonda tutulur. Canlı sürümde sunucuda doğrulanır (örneğin aşı için karne fotoğrafı). Yarışmanın katılım koşulları ve gerekli izinler yayından önce bir hukukçuyla netleştirilmelidir.</p>`);
   },
 
   abone() {
@@ -1154,6 +1243,7 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
   } else html = (screens[S.step] || screens.welcome)();
   const touring = S.step === "app" && S.tour > 0 && !S._import;
   if (touring) html += tourSheet();
+  if (S.step === "app" && profileComplete() && !(S.points || []).some((x) => x.k === "profil")) setTimeout(() => { if (award("profil", 30, "Profil tamamlandı")) render(); }, 0);
   app.innerHTML = html;
   if (touring) { const tt = TOUR[Math.min(TOUR.length, S.tour) - 1]; for (const k of [tt.tab, tt.tab2]) { const tb = k && app.querySelector(`nav.tabbar [data-tab="${k}"]`); if (tb) tb.classList.add("tourhi"); } const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
   app.classList.toggle("no-nav", !app.querySelector("nav.tabbar"));
@@ -1223,7 +1313,26 @@ document.addEventListener("click", (e) => {
   if (ds.rate) {
     const same = S.ratings[ds.n] === ds.rate;
     const r = { ...S.ratings }; if (same) delete r[ds.n]; else r[ds.n] = ds.rate;
-    return set({ ratings: r, rcode: { ...(S.rcode || {}), [ds.n]: ds.code || "" } });
+    set({ ratings: r, rcode: { ...(S.rcode || {}), [ds.n]: ds.code || "" } });
+    if (!same) award(`puanla:${iso(currentBoxDate())}:${ds.n}`, 3, "Cep puanlandı");
+    return;
+  }
+  if (ds.vacdone) {
+    const i = +ds.vacdone, v = S.vaccines[i]; if (!v || !vacMarkable(v)) return;
+    const due = v.next, diff = Math.round((today() - pd(due)) / 864e5);
+    const list = [...S.vaccines]; list[i] = { ...v, done: iso(today()), next: null };
+    set({ vaccines: list, tab: "asi", _vNextFor: i });
+    const recent = (S.points || []).some((x) => x.k.startsWith(`asiyap:${norm(v.name)}:`) && (today() - pd(x.d)) / 864e5 < 30);
+    if (!recent) award(`asiyap:${norm(v.name)}:${due}`, Math.abs(diff) <= 7 ? 50 : 25, `${v.name} yapıldı`);
+    const n = $("#vNextIn"); if (n) { n.scrollIntoView({ block: "center" }); n.focus({ preventScroll: true }); }
+    return;
+  }
+  if (ds.vnextedit) { set({ _vNextFor: +ds.vnextedit }); const n = $("#vNextIn"); if (n) n.focus(); return; }
+  if (ds.vnextsave) {
+    const i = +ds.vnextsave, v = S.vaccines[i], val = ($("#vNextIn") || {}).value || "", er = $("#vNextErr");
+    if (!val || val <= iso(today())) { if (er) er.textContent = "Bugünden sonraki bir tarih seç."; return; }
+    const list = [...S.vaccines]; list[i] = { ...v, next: val, remind: true };
+    set({ vaccines: list, _vNextFor: null }); toast(`Sonraki ${v.name}: ${fmtDate(val)}. 1 gün önce ve aşı günü hatırlatılır.`); return;
   }
   if (ds.delvac) {
     const prev = [...S.vaccines]; const v = [...S.vaccines]; const [rm] = v.splice(+ds.delvac, 1);
@@ -1273,7 +1382,7 @@ document.addEventListener("click", (e) => {
     case "shareData": {
       packState().then(async (code) => {
         const url = shareLink(code);
-        S._shareLink = url; render();
+        S._shareLink = url; render(); award("paylas", 20, "Eşinle paylaşım");
         if (navigator.share) { try { await navigator.share({ title: "havcep", text: `${S.dog.name} için havcep bilgileri. Açınca telefonuna aktarılır:`, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
         try { await navigator.clipboard.writeText(url); toast("Bağlantı kopyalandı. WhatsApp ya da mesajla gönderebilirsin."); }
         catch (e) { const t = $("#shareOut"); if (t) { t.focus(); t.select(); } toast("Bağlantıyı seçip kopyala."); }
@@ -1300,6 +1409,7 @@ document.addEventListener("click", (e) => {
       if (gift && addr.length < 10) { set({ _advErr: "Teslimat adresini eksiksiz yaz." }); $("#advAddr").focus(); break; }
       const o = { id: Date.now(), year: se.year, forWhom: gift ? "hediye" : "ben", name, address: addr, size: gift ? (S._advSize || "orta") : dogSize(), qty, total: D.pAdv * qty, note: gift ? (S._advNote || "").trim() : "", at: iso(today()) };
       set({ advOrders: [...(S.advOrders || []), o], _adv: false, _advErr: "" });
+      award("adv:" + o.id, 50, "Advent takvimi siparişi");
       toast(`Advent takvimi siparişin alındı: ${qty} adet, ${tl(o.total)}. ${fmtShort(se.ship)} kargoya verilir.`);
       break;
     }
@@ -1326,7 +1436,11 @@ document.addEventListener("click", (e) => {
       toast("Aboneliğin başladı (demo).");
       break;
     }
-    case "openCep": { const bk = iso(currentBoxDate()); S.opened = { ...S.opened, [`${bk}:${ds.n}`]: 1 }; set({ _day: +ds.n, _justOpened: true }); break; }
+    case "openCep": {
+      const bk = iso(currentBoxDate()); S.opened = { ...S.opened, [`${bk}:${ds.n}`]: 1 }; set({ _day: +ds.n, _justOpened: true });
+      const onDay = iso(addDays(pd(bk), +ds.n - 1)) === iso(today());
+      award(`cep:${bk}:${ds.n}`, onDay ? 5 : 2, onDay ? `${ds.n}. cep gününde açıldı` : `${ds.n}. cep açıldı`); break;
+    }
     case "demoStart": set({ demoDelivered: S.demoDelivered ? null : iso(addDays(today(), -3)), _day: null }); break;
     case "editBox": openBuild("app", { mode: "duzenli" }); break;
     case "addOnce": openBuild("app", { mode: "tek", onlyOnce: S.plan === "std" }); break;
@@ -1355,6 +1469,7 @@ document.addEventListener("click", (e) => {
       if (next && next < iso(today())) { err.textContent = "Sonraki tarih geçmişte olamaz."; break; }
       S._vtype = ""; S._vname = ""; S._vdone = ""; S._vnext = ""; S._vq = ""; S._vpick = false; S._vform = false;
       set({ vaccines: [...S.vaccines, { name, done: done || null, next: next || null, remind: true }] });
+      if (done) award(`vac:${norm(name)}:${done}`, 20, `${name} kaydı`);
       toast(next ? `Kayıt eklendi. ${fmtShort(addDays(pd(next), -1))} ve ${fmtShort(next)} günü hatırlatılacak.` : "Kayıt eklendi.");
       break;
     }
@@ -1367,6 +1482,7 @@ document.addEventListener("click", (e) => {
       if (Math.abs(ch) >= 0.05 || sizeClass(old) !== sizeClass(kg)) profileChanged();
       S._wNote = Math.abs(ch) >= 0.05 ? `Kilo ${ch > 0 ? "artışı" : "düşüşü"} algılandı (${String(old).replace(".", ",")} → ${String(kg).replace(".", ",")} kg). ${S.plan === "std" ? "Standart pakette ödül miktarı otomatik ayarlanır." : S.pendingBasket ? "Kişiselleştirilmiş kutun için yeni öneri hazırlandı." : "Mevcut sepetin yeni kiloya da uygun."} Kilo değişimi sürüyorsa veterinerine danış.` : "";
       save(); render(); if (!S._wNote) toast("Kilo kaydedildi.");
+      award("kilo:" + iso(today()).slice(0, 7), 10, "Aylık kilo kaydı");
       break;
     }
     case "skip": {
