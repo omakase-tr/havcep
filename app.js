@@ -641,6 +641,20 @@ ${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgile
 <button type="button" class="btn" id="doImport">Aktar</button><button type="button" class="btn ghost" id="noImport">Vazgeç</button>
 <p class="tiny mut center" style="margin-top:8px">Aktardıktan sonra iki telefon ayrı çalışır; birinde yapılan değişiklik diğerine kendiliğinden geçmez. Güncel hâli tekrar paylaşabilirsin.</p>`, { nav: false });
 }
+/* ---------------------------------------------- ilk açılış tanıtımı */
+const TOUR = [
+  { tab: "takvim", title: "Her gün bir cep", text: () => `Kutu gelince Takvim sekmesinde her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
+  { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün ekler, Aralık'ın Advent takvimini sipariş edersin. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
+  { tab: "asi", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'den bilgileri eşinle paylaşabilir, Abonelik'ten bir ay atlayabilir ya da ara verebilirsin.` },
+];
+function tourSheet() {
+  const i = Math.max(0, Math.min(TOUR.length - 1, (S.tour || 1) - 1)), t = TOUR[i], last = i === TOUR.length - 1;
+  return `<button type="button" class="tourbg" id="tourBg" aria-label="Tanıtımı kapat" tabindex="-1"></button><div class="tour" role="dialog" aria-modal="true" aria-labelledby="tourT">
+<div class="tourhead">${LOGO(40)}<span class="tiny mut">${i + 1} / ${TOUR.length}</span><button type="button" class="link sm" id="tourSkip">Geç</button></div>
+<h2 id="tourT">${t.title}</h2><p>${t.text()}</p>
+<div class="tourfoot"><div class="tdots">${TOUR.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("")}</div>
+<div class="row" style="gap:8px">${i ? `<button type="button" class="btn sm ghost" id="tourBack">Geri</button>` : ""}<button type="button" class="btn sm" id="tourNext">${last ? "Başlayalım" : "İleri"}</button></div></div></div>`;
+}
 function shell(title, body, { back, step, nav = true } = {}) {
   return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
@@ -927,6 +941,7 @@ ${on ? `<span class="tiny mut">${fmtShort(addDays(nx, -1))} ve ${fmtShort(nx)}, 
     }[perm];
     const sel = S._vtype || "";
     return shell("Aşı takibi", `
+<button type="button" class="btn addvac" id="vacAdd"><span aria-hidden="true">+</span> Aşı ekle</button>
 <div class="alert warn"><b>Tıbbi tavsiye değildir.</b> Bu bölüm yalnızca kayıt ve hatırlatma içindir. Aşı türünü ve tarihlerini veteriner hekimin belirler; uygulama aşı önermez.</div>
 ${reminderBanner()}
 <div class="card"><h3>Hatırlatmalar</h3>
@@ -936,7 +951,7 @@ ${reminderBanner()}
 ${S.vaccines.some((v) => v.next && v.remind !== false && pd(v.next) >= today()) ? `<button type="button" class="btn sm ghost" id="icsAll">Tümünü telefon takvimine ekle</button>` : ""}</div>
 <p class="tiny mut" style="margin-top:8px">Takvime ekle: alarmlar telefonun takvim uygulamasına kurulur; uygulama kapalıyken de çalışır.</p></div>
 ${rows || `<p class="small mut center" style="margin:16px 0">Henüz kayıt yok. Aşı karnesindeki bilgileri ekleyebilirsin.</p>`}
-<div class="card"><h3>Kayıt ekle</h3>
+<div class="card" id="vacForm"><h3>Kayıt ekle</h3>
 <label class="f">Tür seç <span class="mut nocap">(karnedeki adı listede yoksa aşağıya elle yaz)</span></label>
 <div class="chips">${VACCINE_TYPES.map((t) => chip(esc(t), sel === t, `data-vtype="${esc(t)}"`)).join("")}${chip("Diğer (elle yaz)", sel === "__other", 'data-vtype="__other"')}</div>
 <label class="f" for="vname">Aşı / uygulama adı</label><input id="vname" placeholder="Örn. Kuduz" maxlength="60" value="${esc(sel && sel !== "__other" ? sel : S._vname || "")}">
@@ -986,6 +1001,7 @@ ${window.claude ? "" : `<div class="card"><h3>Eşinle ya da başka telefonla pay
 <button type="button" class="btn sm" id="shareData" style="margin-top:8px">Paylaşım bağlantısı oluştur</button>
 ${S._shareLink ? `<textarea id="shareOut" rows="3" readonly aria-label="Paylaşım bağlantısı" style="margin-top:8px;font-size:12px">${esc(S._shareLink)}</textarea><p class="tiny mut" style="margin-top:4px">Bağlantıda adres ve köpek bilgilerin var; yalnızca güvendiğin kişiyle paylaş.</p>` : ""}</div>`}
 <p class="tiny mut" style="margin-top:10px">${S.plan === "std" ? "Standart pakette içerik otomatik uyarlanır, fiyat değişmez." : "Kişiselleştirilmiş pakette öneri gelir; fiyat yalnızca sen onaylarsan değişir. Alerjiyle çakışan ürünler hemen çıkarılır."}</p>
+<button type="button" class="link sm" id="tourAgain" style="display:block;margin:14px auto 0">Uygulama tanıtımını tekrar izle</button>
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil ve baştan başla</button>`}`);
   },
 
@@ -1107,7 +1123,10 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
     if (!S.draft) { S.step = S.plan ? "app" : "ob3"; return render(); }
     html = screens.build();
   } else html = (screens[S.step] || screens.welcome)();
+  const touring = S.step === "app" && S.tour > 0 && !S._import;
+  if (touring) html += tourSheet();
   app.innerHTML = html;
+  if (touring) { const tb = app.querySelector(`nav.tabbar [data-tab="${TOUR[Math.min(TOUR.length, S.tour) - 1].tab}"]`); if (tb) tb.classList.add("tourhi"); const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
   app.classList.toggle("no-nav", !app.querySelector("nav.tabbar"));
   const main = app.querySelector("main");
   if (main) main.scrollTop = keepScroll;
@@ -1140,6 +1159,7 @@ document.addEventListener("click", (e) => {
     toast(`Advent siparişi iptal edildi (${o.qty} adet).`, { label: "Geri al", run: () => set({ advOrders: prev }) });
     return;
   }
+  if (S.tour > 0 && S.step === "app" && !["tourNext", "tourBack", "tourSkip", "tourBg"].includes(el.id)) return; // tanıtım açıkken arkadaki ekran tıklanmaz
   if (ds.tab) { S._adv = false; S._cancel = false; S._editAddr = false; S._confirmReset = false; if (ds.tab !== "profil") S._wNote = ""; return set({ tab: ds.tab, step: "app", _day: null }); }
   if (ds.plan) return set({ plan: ds.plan });
   if ("breed" in ds) {
@@ -1201,6 +1221,18 @@ document.addEventListener("click", (e) => {
   }
 
   switch (el.id) {
+    case "tourNext": set(S.tour >= TOUR.length ? { tour: 0, tourDone: true } : { tour: S.tour + 1 }); if (!S.tour) toast("Hazırsın. Tanıtımı Profil'den tekrar izleyebilirsin."); break;
+    case "tourBack": set({ tour: Math.max(1, S.tour - 1) }); break;
+    case "tourSkip": case "tourBg": set({ tour: 0, tourDone: true }); toast("Tanıtımı Profil'den tekrar izleyebilirsin."); break;
+    case "tourAgain": set({ tour: 1 }); break;
+    case "vacAdd": {
+      const f = $("#vacForm"); if (!f) break;
+      const rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      f.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
+      f.classList.remove("flash"); void f.offsetWidth; f.classList.add("flash");
+      const first = f.querySelector("[data-vtype]"); if (first) setTimeout(() => first.focus({ preventScroll: true }), rm ? 0 : 400);
+      break;
+    }
     case "pawLater": { const pw = $("#paw"); if (pw) S.dog.paw = pw.value.replace(",", ".").trim(); set({ dog: { ...S.dog, pawLater: !(S.dog.pawLater && !S.dog.paw), paw: "" } }); break; }
     case "editDog": set({ _editDog: true, _pName: S.dog.name, _pBirth: S.dog.birth, _pErr: "" }); break;
     case "cancelDog": set({ _editDog: false, _pErr: "" }); break;
@@ -1262,7 +1294,7 @@ document.addEventListener("click", (e) => {
     case "finish": {
       if (S.address.trim().length < 10) break;
       if (!S.weights.length) S.weights = [{ d: today().toISOString(), kg: parseFloat(S.dog.weight) }];
-      set({ step: "app", tab: "takvim", startedAt: today().toISOString(), status: "active" });
+      set({ step: "app", tab: "takvim", startedAt: today().toISOString(), status: "active", tour: 1 });
       toast("Aboneliğin başladı (demo).");
       break;
     }
@@ -1374,6 +1406,7 @@ document.addEventListener("input", (e) => {
   if (id === "vname" || id === "vdone" || id === "vnext") { const er = $("#vErr"); if (er) er.textContent = ""; keepVacForm(); }
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.tour > 0 && S.step === "app") { set({ tour: 0, tourDone: true }); return; }
   if (e.key !== "Enter") return;
   if (e.target.id === "newW") { e.preventDefault(); $("#saveW").click(); }
   if (e.target.id === "pawP") { e.preventDefault(); $("#savePaw").click(); }
