@@ -248,3 +248,45 @@ nav.tabbar .tourhi{color:#D9822B;position:relative}
 nav.tabbar .tourhi::after{content:"";position:absolute;inset:-2px 6px;border:2px solid #D9822B;border-radius:12px}
 @keyframes tourIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.tour,#vacForm.flash{animation:none}}
+.subnav{margin:2px 0 14px}
+/* v1.1 aşılar yeniden: özet, açılır tür listesi, tek tip kayıt kartları */
+.vdisc{font-size:12.5px;line-height:1.45;color:var(--acc2);background:#FBEBDD;border-radius:12px;padding:9px 12px;margin:2px 0 10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid2 .btn{margin:0;width:100%}
+.vsum-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.vsum h3{margin:2px 0;font-size:19px}
+.vsum .count{width:64px;height:64px;flex:none;border-radius:50%;background:#F7F1E3;border:2px solid var(--green);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.vsum .count b{font-size:22px}.vsum .count span{font-size:11px;color:var(--ink2)}
+.vperm{margin-top:10px;text-align:center}
+.vform{border:2px solid #D9822B}
+.vfh{display:flex;justify-content:space-between;align-items:center}
+.vfh h3{margin:0}
+.picker{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);cursor:pointer;min-height:48px}
+.picker i{width:10px;height:10px;border-right:2px solid var(--ink2);border-bottom:2px solid var(--ink2);transform:rotate(45deg);margin:-4px 4px 0 10px;transition:transform .15s}
+.picker.open{border-color:var(--green);border-radius:11px 11px 0 0}
+.picker.open i{transform:rotate(-135deg);margin-top:4px}
+.vlist{border:1px solid var(--green);border-top:0;border-radius:0 0 11px 11px;background:#fff;padding:8px;max-height:380px;overflow-y:auto}
+.vlist input{margin-bottom:6px}
+.vgrp p{margin:10px 4px 4px;font-size:11.5px;font-weight:800;letter-spacing:.3px;color:var(--ink2);text-transform:uppercase}
+.vopt{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;font:inherit;background:none;border:0;border-radius:10px;padding:9px 10px;cursor:pointer;color:var(--ink);gap:2px;min-height:44px}
+.vopt b{font-size:14.5px}.vopt span{font-size:12px;color:var(--ink2)}
+.vopt:hover,.vopt:focus-visible{background:var(--cream)}
+.vopt.on{background:#E3EEE8}.vopt.on b{color:var(--green)}
+.vopt.add{border-top:1px dashed var(--line);border-radius:0 0 10px 10px;margin-top:6px}
+.vopt.add b{color:#D9822B}
+.vopt[hidden],.vgrp[hidden]{display:none}
+.vform .grid2 .f{margin-top:12px}
+.vac{border-left:0}
+.vhead{display:flex;align-items:center;gap:10px}
+.vic{width:36px;height:36px;flex:none;border-radius:10px;background:#E3EEE8;color:var(--green);display:flex;align-items:center;justify-content:center}
+.vic svg{width:20px;height:20px}
+.vac.due .vic{background:#FBEBDD;color:#D9822B}.vac.late .vic{background:#FDE7E4;color:var(--bad)}
+.vt{flex:1;min-width:0;display:flex;flex-direction:column}
+.vt b{font-size:15px;overflow-wrap:anywhere}.vt span{font-size:11.5px;color:var(--ink2)}
+.vhead .badge{flex:none}
+.badge.ok{background:#E3EEE8;color:var(--green)}
+.vdates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;background:var(--cream);border-radius:10px;padding:8px 12px}
+.vdates span{display:block;font-size:11px;color:var(--ink2)}.vdates b{font-size:13.5px}
+.vfoot{display:flex;align-items:center;gap:14px;margin-top:10px}
+.vfoot .vdel{margin-left:auto;color:var(--bad)}
+.vwhen{margin-top:4px}

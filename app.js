@@ -14,7 +14,30 @@ const TOYS = [["pelus", "Peluş"], ["top", "Top"], ["halat", "Halat"], ["cigneme
 const TOY_SIZES = [["kucuk", "Küçük"], ["orta", "Orta"], ["buyuk", "Büyük"]];
 const NOTE_MAX = 300;
 // Aşı/uygulama türleri: yalnızca hızlı giriş içindir, öneri değildir.
-const VACCINE_TYPES = ["Karma aşı (DHPPi)", "Karma aşı + Leptospiroz (DHPPi+L)", "Kuduz", "Bronşin (KC)", "Leptospiroz", "Corona (CCoV)", "Lyme", "Giardia", "İç parazit uygulaması", "Dış parazit uygulaması (pire/kene)", "Kalp kurdu koruyucu", "Mantar aşısı"];
+// Türkiye'de köpeklere yaygın yapılan aşı ve koruyucu uygulamalar. Yalnızca kayıt girmeyi kolaylaştırır; hangisinin ne zaman yapılacağını veteriner hekim belirler.
+const VACCINE_GROUPS = [
+  ["Karma aşılar", [
+    ["Karma aşı (DHPPi)", "Gençlik hastalığı (distemper), hepatit, parvovirüs, parainfluenza"],
+    ["Karma aşı + Leptospiroz (DHPPi+L)", "Karma aşı ile leptospiroz bir arada"],
+    ["Yavru aşısı (Puppy DP)", "Parvovirüs ve gençlik hastalığı; yavrularda ilk aşı"],
+  ]],
+  ["Kuduz", [["Kuduz", "Kuduz virüsü"]]],
+  ["Diğer aşılar", [
+    ["Bronşin (KC)", "Köpek öksürüğü: Bordetella ve parainfluenza"],
+    ["Leptospiroz (L4)", "Leptospira bakterileri"],
+    ["Corona (CCoV)", "Köpek koronavirüsü (bağırsak)"],
+    ["Lyme (Borrelia)", "Kenelerle bulaşan Lyme hastalığı"],
+    ["Giardia", "Giardia bağırsak paraziti"],
+    ["Mantar aşısı", "Deri mantarı (dermatofit)"],
+  ]],
+  ["Parazit uygulamaları", [
+    ["İç parazit uygulaması", "Bağırsak kurtları"],
+    ["Dış parazit uygulaması (pire/kene)", "Pire ve kene"],
+    ["Kalp kurdu koruyucu", "Kalp kurdu (Dirofilaria)"],
+  ]],
+];
+const VACCINE_TYPES = VACCINE_GROUPS.flatMap(([, l]) => l.map(([n]) => n));
+const vacGroupOf = (name) => { const g = (VACCINE_GROUPS.find(([, l]) => l.some(([n]) => n === name)) || ["Kendi eklediğin"])[0]; return g === name ? "Aşı" : g; };
 const REMIND_HOUR = 9;
 const LOCK_DAYS = 5; // ödeme ve sepet kilidi teslimattan kaç gün önce
 const DAILY_TIPS = {
@@ -645,7 +668,7 @@ ${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgile
 const TOUR = [
   { tab: "takvim", title: "Her gün bir cep", text: () => `Kutu gelince Takvim sekmesinde her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
   { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün ekler, Aralık'ın Advent takvimini sipariş edersin. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
-  { tab: "asi", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'den bilgileri eşinle paylaşabilir, Abonelik'ten bir ay atlayabilir ya da ara verebilirsin.` },
+  { tab: "asi", tab2: "profil", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'den bilgileri eşinle paylaşabilir; aynı yerdeki Abonelik bölümünden bir ay atlayabilir ya da ara verebilirsin.` },
 ];
 function tourSheet() {
   const i = Math.max(0, Math.min(TOUR.length - 1, (S.tour || 1) - 1)), t = TOUR[i], last = i === TOUR.length - 1;
@@ -659,10 +682,13 @@ function shell(title, body, { back, step, nav = true } = {}) {
   return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
 }
+const tabOn = (k) => S.tab === k || (k === "profil" && S.tab === "abone");
+// Profil sekmesinin içindeki iki bölüm: köpeğin profili ve abonelik
+const subnav = () => `<div class="seg subnav" role="tablist" aria-label="Profil bölümleri"><button type="button" role="tab" data-tab="profil" class="${S.tab === "profil" ? "on" : ""}" aria-selected="${S.tab === "profil"}">${esc(S.dog.name || "Köpeğim")}</button><button type="button" role="tab" data-tab="abone" class="${S.tab === "abone" ? "on" : ""}" aria-selected="${S.tab === "abone"}">Abonelik</button></div>`;
 function tabbar() {
-  const t = [["takvim", "Takvim"], ["kutu", "Kutum"], ["asi", "Aşılar"], ["profil", "Profil"], ["abone", "Abonelik"]];
+  const t = [["takvim", "Takvim"], ["kutu", "Kutum"], ["asi", "Aşılar"], ["profil", "Profil"]]; // Abonelik, Profil'in içinde
   const due = dueReminders().length;
-  return `<nav class="tabbar" aria-label="Ana menü">${t.map(([k, l]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? "on" : ""}" ${S.tab === k ? 'aria-current="page"' : ""}>${IC[k]}${k === "asi" && due ? `<span class="tdot" aria-label="${due} aşı hatırlatması"></span>` : ""}${l}</button>`).join("")}</nav>`;
+  return `<nav class="tabbar" aria-label="Ana menü">${t.map(([k, l]) => `<button type="button" data-tab="${k}" class="${tabOn(k) ? "on" : ""}" ${tabOn(k) ? 'aria-current="page"' : ""}>${IC[k]}${k === "asi" && due ? `<span class="tdot" aria-label="${due} aşı hatırlatması"></span>` : ""}${l}</button>`).join("")}</nav>`;
 }
 const chip = (label, on, attrs) => `<button type="button" class="chip ${on ? "on" : ""}" aria-pressed="${on ? "true" : "false"}" ${attrs}>${label}</button>`;
 function seg(opts, val) { return opts.map(([k, l]) => `<button type="button" data-v="${k}" class="${val === k ? "on" : ""}" aria-pressed="${val === k}">${l}</button>`).join(""); }
@@ -919,47 +945,51 @@ ${advCard()}`);
 
   asi() {
     const list = S.vaccines.map((v, idx) => ({ ...v, idx })).sort((a, b) => (a.next || "9999") < (b.next || "9999") ? -1 : 1);
+    const dash = '<span class="mut">—</span>';
     const rows = list.map((v) => {
       const nx = v.next ? pd(v.next) : null;
       const diff = nx ? Math.round((nx - today()) / 864e5) : null;
       const cls = diff === null ? "" : diff < 0 ? "late" : diff <= 30 ? "due" : "";
-      const st = diff === null ? "" : diff < 0 ? ` <span class="badge bad">tarihi ${-diff} gün geçti</span>` : diff <= 30 ? ` <span class="badge">${diff === 0 ? "bugün" : diff === 1 ? "yarın" : diff + " gün kaldı"}</span>` : "";
-      const on = v.remind !== false;
-      const canRemind = nx && diff >= 0;
-      return `<div class="card vac ${cls}"><div class="row" style="justify-content:space-between;align-items:flex-start"><b>${esc(v.name)}</b><button type="button" class="link sm" data-delvac="${v.idx}" aria-label="${esc(v.name)} kaydını sil">Sil</button></div>
-<div class="meta">${v.done ? "Yapıldı: " + fmtDate(v.done) : "Yapılma tarihi girilmedi"}${nx ? `<br>Sonraki: ${fmtDate(nx)}${st}` : ""}</div>
-${canRemind ? `<div class="vrem"><button type="button" class="tog ${on ? "on" : ""}" data-remind="${v.idx}" role="switch" aria-checked="${on}"><span></span>Hatırlatma ${on ? "açık" : "kapalı"}</button>
-${on ? `<span class="tiny mut">${fmtShort(addDays(nx, -1))} ve ${fmtShort(nx)}, ${REMIND_HOUR}:00</span>` : ""}
-<button type="button" class="link sm" data-ics="${v.idx}">Takvime ekle</button></div>` : ""}</div>`;
+      const badge = diff === null ? "" : diff < 0 ? `<span class="badge bad">${-diff} gün geçti</span>` : diff <= 30 ? `<span class="badge">${diff === 0 ? "bugün" : diff === 1 ? "yarın" : diff + " gün"}</span>` : `<span class="badge ok">planlı</span>`;
+      const on = v.remind !== false, canRemind = nx && diff >= 0;
+      return `<div class="card vac ${cls}"><div class="vhead"><span class="vic" aria-hidden="true">${IC.asi}</span><div class="vt"><b>${esc(v.name)}</b><span>${esc(vacGroupOf(v.name))}</span></div>${badge}</div>
+<div class="vdates"><div><span>Yapıldı</span><b>${v.done ? fmtDate(v.done) : dash}</b></div><div><span>Sonraki</span><b>${nx ? fmtDate(nx) : dash}</b></div></div>
+<div class="vfoot">${canRemind ? `<button type="button" class="tog ${on ? "on" : ""}" data-remind="${v.idx}" role="switch" aria-checked="${on}"><span></span>Hatırlat</button><button type="button" class="link sm" data-ics="${v.idx}">Takvime ekle</button>` : `<span class="tiny mut">${nx ? "Tarihi geçti" : "Sonraki tarih yok"}</span>`}<button type="button" class="link sm vdel" data-delvac="${v.idx}" aria-label="${esc(v.name)} kaydını sil">Sil</button></div>
+${canRemind && on ? `<p class="tiny mut vwhen">${fmtShort(addDays(nx, -1))} ve ${fmtShort(nx)}, saat ${REMIND_HOUR}:00</p>` : ""}</div>`;
     }).join("");
     const perm = notifState();
-    const permTxt = {
-      granted: "Açık. Aşıdan 1 gün önce ve aşı günü, uygulamayı açtığında bildirim gelir.",
-      default: "Bildirim izni verilmedi.",
-      denied: "Tarayıcı ayarlarında bildirimler engellenmiş. Ayarlardan izin verebilirsin.",
-      unsupported: "Bu açılış biçiminde tarayıcı bildirimleri kullanılamıyor (uygulama bir web adresinden açılınca çalışır).",
-    }[perm];
+    const permTxt = { granted: "Bildirimler açık", default: "Bildirim izni yok", denied: "Bildirimler tarayıcı ayarlarında kapalı", unsupported: "Bu açılışta bildirim yok; takvime ekleyebilirsin" }[perm];
+    const up = list.find((v) => v.next && pd(v.next) >= today());
+    const upDays = up ? Math.round((pd(up.next) - today()) / 864e5) : 0;
+    const anyCal = S.vaccines.some((v) => v.next && v.remind !== false && pd(v.next) >= today());
     const sel = S._vtype || "";
-    return shell("Aşı takibi", `
-<button type="button" class="btn addvac" id="vacAdd"><span aria-hidden="true">+</span> Aşı ekle</button>
-<div class="alert warn"><b>Tıbbi tavsiye değildir.</b> Bu bölüm yalnızca kayıt ve hatırlatma içindir. Aşı türünü ve tarihlerini veteriner hekimin belirler; uygulama aşı önermez.</div>
-${reminderBanner()}
-<div class="card"><h3>Hatırlatmalar</h3>
-<p class="small" style="margin:4px 0">Aşıdan <b>1 gün önce</b> ve <b>aşı günü</b> saat ${REMIND_HOUR}:00'da hatırlatılır.</p>
-<p class="tiny mut">Bildirim: ${permTxt}</p>
-<div class="row" style="margin-top:8px;flex-wrap:wrap">${perm === "default" ? `<button type="button" class="btn sm" id="notifAsk">Bildirimlere izin ver</button>` : ""}
-${S.vaccines.some((v) => v.next && v.remind !== false && pd(v.next) >= today()) ? `<button type="button" class="btn sm ghost" id="icsAll">Tümünü telefon takvimine ekle</button>` : ""}</div>
-<p class="tiny mut" style="margin-top:8px">Takvime ekle: alarmlar telefonun takvim uygulamasına kurulur; uygulama kapalıyken de çalışır.</p></div>
-${rows || `<p class="small mut center" style="margin:16px 0">Henüz kayıt yok. Aşı karnesindeki bilgileri ekleyebilirsin.</p>`}
-<div class="card" id="vacForm"><h3>Kayıt ekle</h3>
-<label class="f">Tür seç <span class="mut nocap">(karnedeki adı listede yoksa aşağıya elle yaz)</span></label>
-<div class="chips">${VACCINE_TYPES.map((t) => chip(esc(t), sel === t, `data-vtype="${esc(t)}"`)).join("")}${chip("Diğer (elle yaz)", sel === "__other", 'data-vtype="__other"')}</div>
-<label class="f" for="vname">Aşı / uygulama adı</label><input id="vname" placeholder="Örn. Kuduz" maxlength="60" value="${esc(sel && sel !== "__other" ? sel : S._vname || "")}">
-<label class="f" for="vdone">Yapıldığı tarih</label><input id="vdone" type="date" max="${iso(today())}" value="${esc(S._vdone || "")}">
-<label class="f" for="vnext">Veterinerin belirttiği sonraki tarih</label><input id="vnext" type="date" min="${iso(today())}" value="${esc(S._vnext || "")}">
-<p class="tiny mut" style="margin-top:6px">Tür listesi yalnızca yazmayı kolaylaştırır; hangi aşının ne zaman yapılacağını veteriner hekimin belirler.</p>
+    const q = norm(S._vq || "");
+    const opts = VACCINE_GROUPS.map(([g, l]) => {
+      const items = l.filter(([n, d]) => !q || norm(n + " " + d).includes(q));
+      return items.length ? `<div class="vgrp"><p>${g}</p>${items.map(([n, d]) => `<button type="button" class="vopt ${sel === n ? "on" : ""}" data-vtype="${esc(n)}" role="option" aria-selected="${sel === n}"><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join("")}</div>` : "";
+    }).join("");
+    const form = S._vform ? `<div class="card vform" id="vacForm"><div class="vfh"><h3>Yeni kayıt</h3><button type="button" class="link sm" id="vacClose">Kapat</button></div>
+<label class="f" id="vPickL">Aşı türü</label>
+<button type="button" class="picker ${S._vpick ? "open" : ""}" id="vPick" aria-expanded="${!!S._vpick}" aria-labelledby="vPickL">${sel ? `<b>${esc(sel === "__other" ? "Kendin ekle" : sel)}</b>` : `<span class="mut">Listeden seç ya da kendin ekle</span>`}<i aria-hidden="true"></i></button>
+${S._vpick ? `<div class="vlist" role="listbox" aria-label="Aşı türleri"><input id="vq" type="search" placeholder="Ara: kuduz, parazit, karma..." value="${esc(S._vq || "")}" autocomplete="off">
+${opts || `<p class="tiny mut" style="padding:8px 4px">Listede bulunamadı. Aşağıdan kendin ekleyebilirsin.</p>`}
+<button type="button" class="vopt add ${sel === "__other" ? "on" : ""}" data-vtype="__other" role="option"><b>+ Kendin ekle</b><span>Karnedeki adı listede yoksa yaz</span></button>
+<p class="tiny mut" style="padding:6px 4px 2px">Türkiye'de köpeklere yaygın yapılan aşı ve uygulamalar. Liste yalnızca yazmayı kolaylaştırır; aşı önermez.</p></div>` : ""}
+${sel === "__other" ? `<label class="f" for="vname">Aşının ya da uygulamanın adı</label><input id="vname" placeholder="Karnede yazdığı gibi" maxlength="60" value="${esc(S._vname || "")}">` : ""}
+<div class="grid2"><div><label class="f" for="vdone">Yapıldığı tarih</label><input id="vdone" type="date" max="${iso(today())}" value="${esc(S._vdone || "")}"></div>
+<div><label class="f" for="vnext">Sonraki tarih</label><input id="vnext" type="date" min="${iso(today())}" value="${esc(S._vnext || "")}"></div></div>
+<p class="tiny mut" style="margin-top:6px">Sonraki tarihi veteriner hekimin belirler; karnede yazar.</p>
 <p class="tiny err" id="vErr"></p>
-<button type="button" class="btn" id="addVac">Kaydet</button></div>`);
+<button type="button" class="btn" id="addVac">Kaydet</button></div>` : "";
+    return shell("Aşılar", `
+<p class="vdisc"><b>Tıbbi tavsiye değildir.</b> Aşı türünü ve tarihini veteriner hekimin belirler; uygulama yalnızca kayıt tutar ve hatırlatır.</p>
+${reminderBanner()}
+<div class="card vsum"><div class="vsum-top"><div><p class="tiny mut">Sıradaki</p><h3>${up ? esc(up.name) : S.vaccines.length ? "Planlı aşı yok" : "Henüz kayıt yok"}</h3><p class="small mut">${up ? fmtDate(up.next) : "Karnedeki aşıları ekleyerek başla."}</p></div>
+${up ? `<div class="count"><b>${upDays}</b><span>gün</span></div>` : ""}</div>
+<div class="grid2" style="margin-top:12px"><button type="button" class="btn sm" id="vacAdd"><span aria-hidden="true">+</span> Aşı ekle</button><button type="button" class="btn sm ghost" id="icsAll" ${anyCal ? "" : "disabled"}>Takvime ekle</button></div>
+<p class="tiny mut vperm">${permTxt}${perm === "default" ? ` · <button type="button" class="link sm" id="notifAsk">İzin ver</button>` : ""} · Aşıdan 1 gün önce ve aşı günü ${REMIND_HOUR}:00</p></div>
+${form}
+${rows ? `<h2 class="sec">Kayıtlar <span class="mut">${S.vaccines.length}</span></h2>${rows}` : ""}`);
   },
 
   profil() {
@@ -971,7 +1001,7 @@ ${rows || `<p class="small mut center" style="margin:16px 0">Henüz kayıt yok. 
       const pts = w.map((x, i) => `${(i / (w.length - 1)) * 290 + 5},${55 - ((x.kg - mn) / sp) * 45}`).join(" ");
       spark = `<svg class="spark" viewBox="0 0 300 60" role="img" aria-label="Kilo geçmişi"><polyline points="${pts}" fill="none" stroke="#2E5E4E" stroke-width="2.5"/></svg><p class="tiny mut">${w.map((x) => String(x.kg).replace(".", ",")).join(" → ")} kg</p>`;
     }
-    return shell("Profil", `
+    return shell("Profil", `${subnav()}
 <div class="card center">${DOG}<h3 style="justify-content:center">${esc(d.name)}</h3><p class="small mut">${esc(d.breed || "Irk girilmedi")} · ${ageText(d.birth) || "yaş girilmedi"} · ${esc(String(d.weight).replace(".", ","))} kg (${sizeClass(d.weight)})${validPaw(d.paw) ? ` · pati ${esc(String(d.paw).replace(".", ","))} mm (${bootSize(d.paw)})` : ""}</p>${toyPrefText() ? `<p class="tiny mut" style="margin-top:4px">Sevdiği oyuncaklar: ${esc(toyPrefText())}</p>` : ""}${S._editDog ? `<div class="pedit"><label class="f" for="pName">Adı</label><input id="pName" value="${esc(S._pName || "")}" maxlength="30" autocomplete="off">
 <label class="f" for="pBirth">Doğum tarihi</label><input id="pBirth" type="date" value="${esc(S._pBirth || "")}" max="${iso(today())}" min="1995-01-01">
 <label class="f">Cinsiyet</label><div class="seg" data-field="sex" data-live="quiet">${seg([["disi", "Dişi"], ["erkek", "Erkek"]], d.sex)}</div>
@@ -1010,7 +1040,7 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. 
     const paused = S.status === "paused";
     const st = paused ? `Duraklatıldı (${fmtDate(S.pausedUntil)} tarihine kadar)` : S.skipDate ? `${fmtDate(S.skipDate)} kutusu atlanacak` : "Aktif";
     const nd = nextDelivery();
-    return shell("Aboneliğim", `
+    return shell("Profil", `${subnav()}
 <div class="hero"><h3>${planName()} · aylık</h3><p>Durum: ${st}<br>Sıradaki teslimat ${fmtDate(nd)} · ödeme ${fmtDate(chargeDateOf(nd))}<br>Tutar ${tl(nextBoxPrice())}${oneTimeTotals().cep ? " (tek seferlikler dahil)" : ""}</p></div>
 <label class="f">Teslimat günü (her ay)</label>${S.paidFor ? `<p class="tiny mut">${fmtDate(S.paidFor)} kutusunun ödemesi alındı; o kutu bu tarihte gelir. Yeni gün sonraki kutudan itibaren geçerli olur.</p>` : ""}<div class="days chips">${DAYS.map((d) => chip(String(d), S.deliveryDay === d, `data-day="${d}"`)).join("")}</div>
 <div class="list" style="margin-top:10px">
@@ -1050,9 +1080,8 @@ function ob1Hint() {
 }
 // aşı formundaki yazılanlar yeniden çizimde kaybolmasın
 function keepVacForm() {
-  const n = $("#vname"), d = $("#vdone"), x = $("#vnext");
-  if (n) S._vname = n.value; if (d) S._vdone = d.value; if (x) S._vnext = x.value;
-  if (n && S._vtype && S._vtype !== "__other" && n.value !== S._vtype) S._vtype = "";
+  const n = $("#vname"), d = $("#vdone"), x = $("#vnext"), q = $("#vq");
+  if (n) S._vname = n.value; if (d) S._vdone = d.value; if (x) S._vnext = x.value; if (q) S._vq = q.value;
 }
 function readOb1() {
   const n = $("#name"), b = $("#birth"), w = $("#weight"), pw = $("#paw");
@@ -1116,7 +1145,7 @@ function render() {
   if (S._import) html = importScreen();
   else if (S.step === "app") {
     if (S.status === "cancelled" && ((S.tab === "kutu" && !S._adv) || S.tab === "abone")) {
-      html = shell("Abonelik iptal edildi", `<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Takvim, Aşılar ve Profil sekmeleri kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
+      html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : ""}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Takvim, Aşılar ve Profil sekmeleri kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil</button>`}`);
     } else html = screens[S.tab]();
   } else if (S.step === "build") {
@@ -1126,7 +1155,7 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
   const touring = S.step === "app" && S.tour > 0 && !S._import;
   if (touring) html += tourSheet();
   app.innerHTML = html;
-  if (touring) { const tb = app.querySelector(`nav.tabbar [data-tab="${TOUR[Math.min(TOUR.length, S.tour) - 1].tab}"]`); if (tb) tb.classList.add("tourhi"); const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
+  if (touring) { const tt = TOUR[Math.min(TOUR.length, S.tour) - 1]; for (const k of [tt.tab, tt.tab2]) { const tb = k && app.querySelector(`nav.tabbar [data-tab="${k}"]`); if (tb) tb.classList.add("tourhi"); } const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
   app.classList.toggle("no-nav", !app.querySelector("nav.tabbar"));
   const main = app.querySelector("main");
   if (main) main.scrollTop = keepScroll;
@@ -1202,7 +1231,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (ds.r) return set({ _reason: S._reason === ds.r ? null : ds.r });
-  if (ds.vtype) { keepVacForm(); S._vtype = S._vtype === ds.vtype ? "" : ds.vtype; if (ds.vtype !== "__other") S._vname = ""; render(); if (ds.vtype === "__other") { const n = $("#vname"); n.value = ""; n.focus(); } return; }
+  if (ds.vtype) { keepVacForm(); S._vtype = ds.vtype; S._vpick = false; if (ds.vtype !== "__other") S._vname = ""; render(); if (ds.vtype === "__other") { const n = $("#vname"); if (n) n.focus(); } else { const d = $("#vdone"); if (d) d.focus({ preventScroll: true }); } return; }
   if (ds.remind) { const v = [...S.vaccines]; v[+ds.remind] = { ...v[+ds.remind], remind: v[+ds.remind].remind === false }; set({ vaccines: v }); toast(v[+ds.remind].remind ? "Hatırlatma açıldı." : "Hatırlatma kapatıldı."); return; }
   if (ds.ics) { const v = S.vaccines[+ds.ics]; downloadIcs([v], `asi-${norm(v.name).replace(/ /g, "-")}.ics`).then((ok) => ok && toast("Takvim dosyası indirildi. Açınca 1 gün önce ve aşı günü alarmı kurulur.")); return; }
   const multi = el.closest("[data-multi]");
@@ -1226,13 +1255,12 @@ document.addEventListener("click", (e) => {
     case "tourSkip": case "tourBg": set({ tour: 0, tourDone: true }); toast("Tanıtımı Profil'den tekrar izleyebilirsin."); break;
     case "tourAgain": set({ tour: 1 }); break;
     case "vacAdd": {
-      const f = $("#vacForm"); if (!f) break;
-      const rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      f.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
-      f.classList.remove("flash"); void f.offsetWidth; f.classList.add("flash");
-      const first = f.querySelector("[data-vtype]"); if (first) setTimeout(() => first.focus({ preventScroll: true }), rm ? 0 : 400);
+      if (S._vform) { keepVacForm(); set({ _vpick: true }); } else set({ _vform: true, _vpick: true, _vtype: "", _vq: "", _vErr: "" });
+      const f = $("#vacForm"); if (f) { const rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches; f.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" }); const q = $("#vq"); if (q) setTimeout(() => q.focus({ preventScroll: true }), rm ? 0 : 350); }
       break;
     }
+    case "vacClose": set({ _vform: false, _vpick: false }); break;
+    case "vPick": keepVacForm(); set({ _vpick: !S._vpick }); if (S._vpick) { const q = $("#vq"); if (q) q.focus({ preventScroll: true }); } break;
     case "pawLater": { const pw = $("#paw"); if (pw) S.dog.paw = pw.value.replace(",", ".").trim(); set({ dog: { ...S.dog, pawLater: !(S.dog.pawLater && !S.dog.paw), paw: "" } }); break; }
     case "editDog": set({ _editDog: true, _pName: S.dog.name, _pBirth: S.dog.birth, _pErr: "" }); break;
     case "cancelDog": set({ _editDog: false, _pErr: "" }); break;
@@ -1320,11 +1348,12 @@ document.addEventListener("click", (e) => {
       downloadIcs(list, "asi-hatirlatmalari.ics").then((ok) => ok && toast(`${list.length} aşı takvim dosyasına eklendi.`)); break;
     }
     case "addVac": {
-      const name = $("#vname").value.trim(), done = $("#vdone").value, next = $("#vnext").value, err = $("#vErr");
-      if (!name) { err.textContent = "Aşı adını gir."; $("#vname").focus(); break; }
+      const name = S._vtype === "__other" ? ($("#vname") ? $("#vname").value.trim() : "") : (S._vtype || ""), done = $("#vdone").value, next = $("#vnext").value, err = $("#vErr");
+      if (!S._vtype) { err.textContent = "Aşı türünü seç."; set({ _vpick: true }); break; }
+      if (!name) { err.textContent = "Aşının adını yaz."; $("#vname").focus(); break; }
       if (done && next && next <= done) { err.textContent = "Sonraki tarih, yapıldığı tarihten sonra olmalı."; break; }
       if (next && next < iso(today())) { err.textContent = "Sonraki tarih geçmişte olamaz."; break; }
-      S._vtype = ""; S._vname = ""; S._vdone = ""; S._vnext = "";
+      S._vtype = ""; S._vname = ""; S._vdone = ""; S._vnext = ""; S._vq = ""; S._vpick = false; S._vform = false;
       set({ vaccines: [...S.vaccines, { name, done: done || null, next: next || null, remind: true }] });
       toast(next ? `Kayıt eklendi. ${fmtShort(addDays(pd(next), -1))} ve ${fmtShort(next)} günü hatırlatılacak.` : "Kayıt eklendi.");
       break;
@@ -1404,6 +1433,10 @@ document.addEventListener("input", (e) => {
     $("#finish").disabled = !ok; $("#addrHint").textContent = ok ? "" : "Devam etmek için adresi yaz.";
   }
   if (id === "vname" || id === "vdone" || id === "vnext") { const er = $("#vErr"); if (er) er.textContent = ""; keepVacForm(); }
+  if (id === "vq") {
+    const qq = norm(e.target.value); S._vq = e.target.value;
+    document.querySelectorAll(".vlist .vgrp").forEach((g) => { let any = false; g.querySelectorAll(".vopt").forEach((o) => { const hit = !qq || norm(o.textContent).includes(qq); o.hidden = !hit; any = any || hit; }); g.hidden = !any; });
+  }
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.tour > 0 && S.step === "app") { set({ tour: 0, tourDone: true }); return; }
