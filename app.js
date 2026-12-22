@@ -402,9 +402,18 @@ function notifyDue() {
     if (hour < REMIND_HOUR && r.when === "today") continue; // aşı günü bildirimi saat 09:00'dan sonra
     const key = `${r.v.name}|${r.v.next}|${r.when}`;
     if (S.notified[key]) continue;
-    try { new Notification("havcep · aşı hatırlatması", { body: reminderText(r) + " Veterinerinle teyit et.", tag: key, icon: "icon.svg" }); S.notified[key] = iso(today()); changed = true; } catch (e) { /* bazı tarayıcılar yalnızca service worker ile bildirir */ }
+    S.notified[key] = iso(today()); changed = true;
+    showNotif("havcep · aşı hatırlatması", { body: reminderText(r) + " Veterinerinle teyit et.", tag: key, icon: "icon-180.png", badge: "icon-180.png" });
   }
   if (changed) save();
+}
+// iPhone ve Android'de ana ekrana eklenen uygulama bildirimi yalnızca service worker üzerinden gösterebilir
+async function showNotif(title, opts) {
+  try {
+    const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+    if (reg && reg.showNotification) { await reg.showNotification(title, opts); return true; }
+  } catch (e) { /* aşağıdaki yolu dene */ }
+  try { new Notification(title, opts); return true; } catch (e) { return false; }
 }
 // Telefon takvimi için .ics: tüm gün etkinlik + 1 gün önce ve aşı günü 09:00 alarmı
 function icsFor(list) {
@@ -594,6 +603,44 @@ ${S.status === "cancelled" ? `<p class="tiny mut" style="margin-top:8px">Aboneli
 }
 
 /* ------------------------------------------------------------ parçalar */
+/* ---------------------------------------------- başka telefona aktarma */
+// Veriler bağlantının # kısmında taşınır: bu kısım sunucuya hiç gönderilmez, yalnızca telefonda okunur.
+const b64u = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = (t) => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function packState() {
+  const out = {}; for (const [k, v] of Object.entries(S)) if (!k.startsWith("_") && k !== "notified") out[k] = v;
+  const raw = new TextEncoder().encode(JSON.stringify(out));
+  if (typeof CompressionStream === "function") { try { return "2." + b64u(await pipe(raw, new CompressionStream("deflate-raw"))); } catch (e) { /* sıkıştırmasız */ } }
+  return "1." + b64u(raw);
+}
+async function unpackState(code) {
+  const [ver, body] = [code.slice(0, 1), code.slice(2)];
+  let bytes = unb64u(body);
+  if (ver === "2") bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
+  const o = JSON.parse(new TextDecoder().decode(bytes));
+  if (!o || typeof o !== "object" || !o.dog) throw new Error("bozuk");
+  return o;
+}
+function shareLink(code) { return location.origin + location.pathname + "#al=" + code; }
+async function checkImport() {
+  const h = location.hash || "";
+  if (!h.startsWith("#al=")) return;
+  let bad = false;
+  try { S._import = await unpackState(decodeURIComponent(h.slice(4))); }
+  catch (e) { S._import = null; bad = true; }
+  try { history.replaceState(null, "", location.pathname); } catch (e) { /* yok */ }
+  render();
+  if (bad) toast("Aktarma bağlantısı bozuk ya da eksik kopyalanmış. Bağlantıyı yeniden iste.");
+}
+function importScreen() {
+  const o = S._import, d = o.dog || {}, mine = S.step === "app" && S.dog.name;
+  return shell("Verileri aktar", `<div class="card center" style="margin-top:12px">${LOGO(64)}<h3 style="justify-content:center;margin-top:10px">${esc(d.name || "Köpek")} bu telefona aktarılsın mı?</h3>
+<p class="small mut">${esc(d.breed || "")}${o.plan ? ` · ${o.plan === "std" ? "Standart" : "Kişiselleştirilmiş"} paket` : ""} · ${(o.vaccines || []).length} aşı kaydı</p></div>
+${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgileri bu bağlantıdakilerle değiştirilecek.</div>` : ""}
+<button type="button" class="btn" id="doImport">Aktar</button><button type="button" class="btn ghost" id="noImport">Vazgeç</button>
+<p class="tiny mut center" style="margin-top:8px">Aktardıktan sonra iki telefon ayrı çalışır; birinde yapılan değişiklik diğerine kendiliğinden geçmez. Güncel hâli tekrar paylaşabilirsin.</p>`, { nav: false });
+}
 function shell(title, body, { back, step, nav = true } = {}) {
   return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">${step}</span>` : ""}</header>
 <main>${body}</main>${nav ? tabbar() : ""}`;
@@ -805,7 +852,7 @@ ${S.ratings[rk] === "bayildi" && p.c && !p.gift ? `<button type="button" class="
 ${S.ratings[rk] === "sevmedi" && p.c && !p.gift ? `<p class="tiny mut" style="margin-top:8px">Not aldık; benzer ürünleri önerilerde geri plana alacağız.</p>` : ""}</div>`;
     }
     const tomorrow = dayIdx < list.length ? `<div class="card tease"><span class="qm">?</span><div><b>Yarın ${dayIdx + 1}. cep</b><p class="small mut">${list[dayIdx].gift ? "Yarın özel bir gün; hediye cebi geliyor." : "Ne çıkacağını yarın göreceksiniz."}</p></div></div>`
-      : `<div class="card tease"><span class="qm ok"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Bu kutunun son cebi bugün</b><p class="small mut">Sıradaki kutu ${fmtShort(nd)} tarihinde geliyor.</p></div></div>`;
+      : `<div class="card tease"><span class="qm ok"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Bu kutunun son cebi bugün</b><p class="small mut">${S.status === "cancelled" && !S.paidFor ? "Abonelik iptal edildiği için yeni kutu gelmeyecek." : S.status === "paused" ? "Abonelik duraklatıldı; yeni kutu ara bitince gelir." : `Sıradaki kutu ${fmtShort(nd)} tarihinde geliyor.`}</p></div></div>`;
     const favs = favorites();
     return shell(`${esc(gen(S.dog.name))} takvimi`, `
 <div class="hello"><div class="av">${DOG}</div><div style="flex:1"><p class="tiny">${greeting()}, ${name}!</p><h2>${fmtShort(boxDate)} kutusu · ${dayIdx}. gün</h2>
@@ -923,6 +970,9 @@ ${S.pendingBasket ? `<div class="alert info">Profil değişikliğine göre yeni 
 <textarea id="toyNote" rows="3" maxlength="${NOTE_MAX}" placeholder="Örn. Gıcırtılı toplara bayılır, peluşları 5 dakikada parçalar. Halat oyuncakla çekişmeyi sever.">${esc(d.toyNote || "")}</textarea>
 <p class="tiny mut" style="display:flex;justify-content:space-between;margin-top:4px"><span id="noteSaved">${d.toyNote ? "Kaydedildi" : "Yazdıkların otomatik kaydedilir."}</span><span id="noteCount">${(d.toyNote || "").length}/${NOTE_MAX}</span></p></div>
 <label class="f">Alerjiler</label><div class="chips" data-multi="allergies" data-live="1">${ALLERGENS.map(([k, l]) => chip(l, d.allergies.includes(k), `data-v="${k}"`)).join("")}</div>
+${window.claude ? "" : `<div class="card"><h3>Eşinle ya da başka telefonla paylaş</h3><p class="tiny mut">${esc(gen(S.dog.name))} profili, kutun ve aşı kayıtları bir bağlantıya dönüşür. Bağlantıyı diğer telefonda açınca bilgiler oraya aktarılır.</p>
+<button type="button" class="btn sm" id="shareData" style="margin-top:8px">Paylaşım bağlantısı oluştur</button>
+${S._shareLink ? `<textarea id="shareOut" rows="3" readonly aria-label="Paylaşım bağlantısı" style="margin-top:8px;font-size:12px">${esc(S._shareLink)}</textarea><p class="tiny mut" style="margin-top:4px">Bağlantıda adres ve köpek bilgilerin var; yalnızca güvendiğin kişiyle paylaş.</p>` : ""}</div>`}
 <p class="tiny mut" style="margin-top:10px">${S.plan === "std" ? "Standart pakette içerik otomatik uyarlanır, fiyat değişmez." : "Kişiselleştirilmiş pakette öneri gelir; fiyat yalnızca sen onaylarsan değişir. Alerjiyle çakışan ürünler hemen çıkarılır."}</p>
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil ve baştan başla</button>`}`);
   },
@@ -1034,7 +1084,8 @@ function render() {
   const keepScroll = view === lastView && main0 ? main0.scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   let html;
-  if (S.step === "app") {
+  if (S._import) html = importScreen();
+  else if (S.step === "app") {
     if (S.status === "cancelled" && ((S.tab === "kutu" && !S._adv) || S.tab === "abone")) {
       html = shell("Abonelik iptal edildi", `<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Takvim, Aşılar ve Profil sekmeleri kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil</button>`}`);
@@ -1136,6 +1187,21 @@ document.addEventListener("click", (e) => {
   }
 
   switch (el.id) {
+    case "shareData": {
+      packState().then(async (code) => {
+        const url = shareLink(code);
+        S._shareLink = url; render();
+        if (navigator.share) { try { await navigator.share({ title: "havcep", text: `${S.dog.name} için havcep bilgileri. Açınca telefonuna aktarılır:`, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+        try { await navigator.clipboard.writeText(url); toast("Bağlantı kopyalandı. WhatsApp ya da mesajla gönderebilirsin."); }
+        catch (e) { const t = $("#shareOut"); if (t) { t.focus(); t.select(); } toast("Bağlantıyı seçip kopyala."); }
+      });
+      break;
+    }
+    case "doImport": {
+      const o = S._import; S = load(o); save(); lastView = ""; render();
+      toast(`${S.dog.name} bu telefona aktarıldı.`); break;
+    }
+    case "noImport": S._import = null; render(); break;
     case "nextFact": S._fact = (S._fact || 0) + 1; render(); break;
     case "savePaw": {
       const v = ($("#pawP").value || "").replace(",", ".").trim();
@@ -1310,3 +1376,6 @@ cloudInit();
 
 // Bağımsız web sürümünde (GitHub Pages) çevrimdışı açılış için. Claude sayfasında çalışmaz, orada atlanır.
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.claude) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+checkImport();
+window.addEventListener("hashchange", checkImport);
