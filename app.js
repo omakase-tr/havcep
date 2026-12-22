@@ -686,6 +686,7 @@ const seasonPts = () => (S.points || []).filter((x) => x.d >= SEASON.start && x.
 const totalPts = () => seasonPts().reduce((a, x) => a + x.p, 0);
 function award(key, pts, why) {
   if (S.step !== "app" || !inSeason()) return 0;
+  if (S.demoDelivered && /^(cep|puanla):/.test(key)) return 0; // demo kutu puan getirmez
   const list = S.points || [];
   if (list.some((x) => x.k === key)) return 0;
   if (key.startsWith("vac:") && list.filter((x) => x.k.startsWith("vac:")).length >= VAC_CAP) return 0;
@@ -696,6 +697,8 @@ function award(key, pts, why) {
 function pointPop(pts, why) {
   const el = document.createElement("div");
   el.className = "ppop"; el.setAttribute("role", "status");
+  const prev = [...document.querySelectorAll(".ppop:not(.out)")]; // aynı anda gelenler alt alta
+  el.style.top = (prev.length ? Math.max(...prev.map((p) => parseFloat(p.style.top) + p.offsetHeight)) + 10 : 18) + "px";
   el.innerHTML = `<b>+${pts}</b> puan<span>${esc(why)}</span>`;
   document.body.appendChild(el);
   setTimeout(() => el.classList.add("out"), 1500); setTimeout(() => el.remove(), 1900);
@@ -721,8 +724,8 @@ function pointChances() {
   const out = [];
   S.vaccines.forEach((v, i) => { if (vacMarkable(v)) { const d = Math.round((pd(v.next) - today()) / 864e5); if (d <= 3 && d >= -60) out.push(`<button type="button" class="chance" data-vacdone="${i}"><span>${esc(v.name)} yapıldı mı?</span><b>+${Math.abs(d) <= 7 ? 50 : 25}</b></button>`); } });
   const ym = iso(today()).slice(0, 7);
-  if (!(S.points || []).some((x) => x.k === "kilo:" + ym)) out.push(`<button type="button" class="chance" data-tab="profil"><span>Bu ayın kilosunu gir</span><b>+10</b></button>`);
-  if (!profileComplete()) out.push(`<button type="button" class="chance" data-tab="profil"><span>Profilini tamamla (pati, oyuncak)</span><b>+30</b></button>`);
+  if (!(S.points || []).some((x) => x.k === "kilo:" + ym)) out.push(`<button type="button" class="chance" data-tab="profil" data-focus="#newW"><span>Bu ayın kilosunu gir</span><b>+10</b></button>`);
+  if (!profileComplete()) out.push(`<button type="button" class="chance" data-tab="profil" data-focus="${validPaw(S.dog.paw) ? '[data-multi=toys]' : '#pawP'}"><span>Profilini tamamla (pati, oyuncak)</span><b>+30</b></button>`);
   return out;
 }
 
@@ -1115,7 +1118,7 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. 
 <div class="sbar" aria-label="Sezonun yüzde ${Math.round(pct)} kadarı geçti"><i style="width:${pct}%"></i></div>
 <p class="tiny">${before ? "Sezon henüz başlamadı" : after ? "Sezon bitti; kazanan açıklanacak" : `Sezonun bitmesine ${left} gün · bu ay +${month}`}</p></div>
 <div class="card prize"><span class="pic" aria-hidden="true">${picon("J", 40)}</span><div><h3>Sezon ödülü: sürpriz hediye</h3><p class="small">12 ayın sonunda en çok puanı toplayan abone sürpriz bir hediye kazanır. Sıralama canlı sürümde burada görünecek.</p></div></div>
-${ch.length ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div class="chances">${ch.join("")}</div>` : ""}
+${ch.length && inSeason() ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div class="chances">${ch.join("")}</div>` : ""}
 <h2 class="sec">Nasıl puan kazanılır</h2>
 <p class="tiny mut" style="margin:-4px 0 8px">Ayrıntı için göreve dokun.</p>
 <div class="card rules">${RULES.map(([k, t, p, d, go, gl]) => { const on = S._rule === k; return `<div class="rule${on ? " on" : ""}"><button type="button" class="rhead" data-rule="${k}" aria-expanded="${on}" aria-controls="rd-${k}"><b>${t}</b><em>+${p}</em><i aria-hidden="true"></i></button>${on ? `<div class="rdet" id="rd-${k}"><p>${d}</p><button type="button" class="link sm" data-tab="${go}">${gl} ›</button></div>` : ""}</div>`; }).join("")}</div>
@@ -1279,7 +1282,10 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (S.tour > 0 && S.step === "app" && !["tourNext", "tourBack", "tourSkip", "tourBg"].includes(el.id)) return; // tanıtım açıkken arkadaki ekran tıklanmaz
-  if (ds.tab) { S._adv = false; S._cancel = false; S._editAddr = false; S._confirmReset = false; if (ds.tab !== "profil") S._wNote = ""; return set({ tab: ds.tab, step: "app", _day: null }); }
+  if (ds.tab) { S._adv = false; S._cancel = false; S._editAddr = false; S._confirmReset = false; if (ds.tab !== "profil") S._wNote = ""; set({ tab: ds.tab, step: "app", _day: null });
+    const f = ds.focus && $(ds.focus);
+    if (f) { f.scrollIntoView({ block: "center" }); (f.matches("input") ? f : f.querySelector("button") || f).focus({ preventScroll: true }); }
+    return; }
   if (ds.plan) return set({ plan: ds.plan });
   if ("breed" in ds) {
     if (S.step === "ob1") readOb1();
@@ -1314,7 +1320,7 @@ document.addEventListener("click", (e) => {
     const same = S.ratings[ds.n] === ds.rate;
     const r = { ...S.ratings }; if (same) delete r[ds.n]; else r[ds.n] = ds.rate;
     set({ ratings: r, rcode: { ...(S.rcode || {}), [ds.n]: ds.code || "" } });
-    if (!same) award(`puanla:${iso(currentBoxDate())}:${ds.n}`, 3, "Cep puanlandı");
+    if (!same) award(`puanla:${ds.n}`, 3, "Cep puanlandı");
     return;
   }
   if (ds.rule) { return set({ _rule: S._rule === ds.rule ? null : ds.rule }); }
@@ -1466,6 +1472,7 @@ document.addEventListener("click", (e) => {
       const name = S._vtype === "__other" ? ($("#vname") ? $("#vname").value.trim() : "") : (S._vtype || ""), done = $("#vdone").value, next = $("#vnext").value, err = $("#vErr");
       if (!S._vtype) { err.textContent = "Aşı türünü seç."; set({ _vpick: true }); break; }
       if (!name) { err.textContent = "Aşının adını yaz."; $("#vname").focus(); break; }
+      if (done && done > iso(today())) { err.textContent = "Yapıldığı tarih ileride olamaz; yapılacak aşı için Sonraki tarih alanını kullan."; $("#vdone").focus(); break; }
       if (done && next && next <= done) { err.textContent = "Sonraki tarih, yapıldığı tarihten sonra olmalı."; break; }
       if (next && next < iso(today())) { err.textContent = "Sonraki tarih geçmişte olamaz."; break; }
       S._vtype = ""; S._vname = ""; S._vdone = ""; S._vnext = ""; S._vq = ""; S._vpick = false; S._vform = false;
