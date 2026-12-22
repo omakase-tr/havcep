@@ -669,17 +669,17 @@ ${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgile
 // Sezon tarihleri kampanya takvimine göre buradan değiştirilir.
 const SEASON = { no: 1, start: "2026-12-01", end: "2027-11-30" };
 const VAC_CAP = 10; // sezonda puan veren en fazla aşı kaydı
+// [anahtar, başlık, puan, ayrıntılı açıklama, gidilecek sekme, düğme yazısı]
 const RULES = [
-  ["Aylık kutu", "Teslim alınan her kutu", "100"],
-  ["3 ay kesintisiz", "Üç kutu arka arkaya gelince bonus", "150"],
-  ["Aşı yapıldı", "Aşıyı gününde (±7 gün) yapıldı olarak işaretle; sonradan 25", "50"],
-  ["Aşı kaydı", `Yapıldığı tarihiyle eklenen kayıt (sezonda en çok ${VAC_CAP})`, "20"],
-  ["Cep açma", "Cebi kendi gününde aç; sonradan açınca 2", "5"],
-  ["Cep puanlama", "Açtığın cebe Bayıldı / İdare / Sevmedi de", "3"],
-  ["Aylık kilo", "Ayda bir kilo kaydı", "10"],
-  ["Profilini tamamla", "Pati ölçüsü, oyuncak türü ve boyu (bir kez)", "30"],
-  ["Advent takvimi", "Her sipariş", "50"],
-  ["Eşinle paylaş", "Paylaşım bağlantısı oluştur (bir kez)", "20"],
+  ["kutu", "Aylık kutu", "100", "Aboneliğin her ay devam ettiğinde, kutun teslim tarihine geldiği gün puan otomatik eklenir; senin bir şey yapman gerekmez. Ara verdiğin ya da atladığın ay kutu gelmediği için o ay bu puan yazılmaz.", "abone", "Aboneliğime git"],
+  ["seri", "3 ay kesintisiz", "150", "Üç kutu art arda, araya atlanan ya da ara verilen ay girmeden teslim alınırsa bonus eklenir. 3., 6., 9. ve 12. kutuda tekrar kazanılır; yani sezon boyunca kesintisiz devam eden bir abone 4 kez, toplam 600 bonus puan alır.", "abone", "Aboneliğime git"],
+  ["asiyap", "Aşı yapıldı", "50", "Aşılar sayfasında tarihi girilmiş bir aşıya 3 gün kala kartında \"Yapıldı olarak işaretle\" düğmesi çıkar. Aşı günü ile 7 gün sonrası arasında işaretlersen 50, daha geç (60 güne kadar) işaretlersen 25 puan alırsın. İşaretleyince bir sonraki aşı tarihi sorulur; karnede yazan tarihi girersen yeni hatırlatma kurulur. Aynı aşı 30 gün içinde ikinci kez puan getirmez.", "asi", "Aşılarıma git"],
+  ["vac", "Aşı kaydı", "20", "Aşılar sayfasında \"+ Aşı ekle\" ile geçmişte yapılmış bir aşıyı yapıldığı tarihle birlikte eklediğinde puan alırsın. Böylece karnedeki eski aşıları uygulamaya taşımak da ödüllenir. Sezon boyunca en çok 10 kayıt puan getirir; aynı aşının aynı tarihli kaydı bir kez sayılır.", "asi", "Aşı ekle"],
+  ["cep", "Cep açma", "5", "Kutudaki her cebin bir günü var. Cebi Takvim sayfasında kendi gününde açarsan 5, geç kalıp sonradan açarsan 2 puan alırsın. Standart kutuda 15 cep var; hepsini gününde açan biri yalnızca buradan ayda 75 puan toplar. Kişiselleştirilmiş kutuda cep sayısı seçtiklerine göre 8 ile 30 arasında değişir.", "takvim", "Takvime git"],
+  ["puanla", "Cep puanlama", "3", "Bir cebi açtıktan sonra köpeğinin o ürünü nasıl karşıladığını Bayıldı, İdare ya da Sevmedi diye işaretle. Her cep için bir kez puan verilir; puanını sonradan değiştirmek yeni puan kazandırmaz. Bu cevaplar sonraki kutuların seçimine de yön verir.", "takvim", "Takvime git"],
+  ["kilo", "Aylık kilo", "10", "Profil sayfasındaki Kilo kartından köpeğinin güncel kilosunu gir. Her takvim ayında bir kez puan verilir. Düzenli kilo kaydı, kutudaki ödül ve çiğneme ürünlerinin boyunu doğru seçmemize yardım eder.", "profil", "Kilo gir"],
+  ["profil", "Profilini tamamla", "30", "Profilde pati ölçüsünü (balon ayakkabının bedeni için), sevdiği oyuncak türünü ve oyuncak boyunu doldurduğunda bir kez verilir. Üçü de dolduğu anda puan kendiliğinden eklenir.", "profil", "Profile git"],
+  ["adv", "Advent takvimi", "50", "Kutum sayfasındaki Advent takvimi bölümünden verdiğin her sipariş için puan alırsın; kendi köpeğin için ya da hediye olarak verilen siparişler aynı şekilde sayılır.", "kutu", "Advent takvimine git"],
 ];
 const inSeason = (d = today()) => iso(d) >= SEASON.start && iso(d) <= SEASON.end;
 const seasonPts = () => (S.points || []).filter((x) => x.d >= SEASON.start && x.d <= SEASON.end);
@@ -723,7 +723,6 @@ function pointChances() {
   const ym = iso(today()).slice(0, 7);
   if (!(S.points || []).some((x) => x.k === "kilo:" + ym)) out.push(`<button type="button" class="chance" data-tab="profil"><span>Bu ayın kilosunu gir</span><b>+10</b></button>`);
   if (!profileComplete()) out.push(`<button type="button" class="chance" data-tab="profil"><span>Profilini tamamla (pati, oyuncak)</span><b>+30</b></button>`);
-  if (!(S.points || []).some((x) => x.k === "paylas")) out.push(`<button type="button" class="chance" data-tab="profil"><span>Bilgileri eşinle paylaş</span><b>+20</b></button>`);
   return out;
 }
 
@@ -1118,7 +1117,8 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. 
 <div class="card prize"><span class="pic" aria-hidden="true">${picon("J", 40)}</span><div><h3>Sezon ödülü: sürpriz hediye</h3><p class="small">12 ayın sonunda en çok puanı toplayan abone sürpriz bir hediye kazanır. Sıralama canlı sürümde burada görünecek.</p></div></div>
 ${ch.length ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div class="chances">${ch.join("")}</div>` : ""}
 <h2 class="sec">Nasıl puan kazanılır</h2>
-<div class="card rules">${RULES.map(([t, d, p]) => `<div class="rule"><div><b>${t}</b><span>${d}</span></div><em>+${p}</em></div>`).join("")}</div>
+<p class="tiny mut" style="margin:-4px 0 8px">Ayrıntı için göreve dokun.</p>
+<div class="card rules">${RULES.map(([k, t, p, d, go, gl]) => { const on = S._rule === k; return `<div class="rule${on ? " on" : ""}"><button type="button" class="rhead" data-rule="${k}" aria-expanded="${on}" aria-controls="rd-${k}"><b>${t}</b><em>+${p}</em><i aria-hidden="true"></i></button>${on ? `<div class="rdet" id="rd-${k}"><p>${d}</p><button type="button" class="link sm" data-tab="${go}">${gl} ›</button></div>` : ""}</div>`; }).join("")}</div>
 <h2 class="sec">Son kazandıkların</h2>
 <div class="card plog">${log.length ? log.map((x) => `<div class="pl"><div><b>${esc(x.w)}</b><span>${fmtShort(x.d)}</span></div><em>+${x.p}</em></div>`).join("") : `<p class="small mut">Henüz puan yok. Kutun gelince, cepleri açtıkça ve aşılarını işledikçe burada birikir.</p>`}</div>
 <p class="tiny mut" style="margin-top:12px">Bu prototipte puanlar telefonda tutulur. Canlı sürümde sunucuda doğrulanır (örneğin aşı için karne fotoğrafı). Yarışmanın katılım koşulları ve gerekli izinler yayından önce bir hukukçuyla netleştirilmelidir.</p>`);
@@ -1317,6 +1317,7 @@ document.addEventListener("click", (e) => {
     if (!same) award(`puanla:${iso(currentBoxDate())}:${ds.n}`, 3, "Cep puanlandı");
     return;
   }
+  if (ds.rule) { return set({ _rule: S._rule === ds.rule ? null : ds.rule }); }
   if (ds.vacdone) {
     const i = +ds.vacdone, v = S.vaccines[i]; if (!v || !vacMarkable(v)) return;
     const due = v.next, diff = Math.round((today() - pd(due)) / 864e5);
@@ -1382,7 +1383,7 @@ document.addEventListener("click", (e) => {
     case "shareData": {
       packState().then(async (code) => {
         const url = shareLink(code);
-        S._shareLink = url; render(); award("paylas", 20, "Eşinle paylaşım");
+        S._shareLink = url; render();
         if (navigator.share) { try { await navigator.share({ title: "havcep", text: `${S.dog.name} için havcep bilgileri. Açınca telefonuna aktarılır:`, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
         try { await navigator.clipboard.writeText(url); toast("Bağlantı kopyalandı. WhatsApp ya da mesajla gönderebilirsin."); }
         catch (e) { const t = $("#shareOut"); if (t) { t.focus(); t.select(); } toast("Bağlantıyı seçip kopyala."); }
