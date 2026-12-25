@@ -1,4 +1,4 @@
-/* havcep - çalışan prototip (v0.7). (Eski adı patiye; kayıtlı verinin kaybolmaması için depolama anahtarı aynı kaldı.) Sunucu yok: veriler bu cihazda (localStorage) saklanır.
+/* havcep - çalışan prototip (v1.3). (Eski adı patiye; kayıtlı verinin kaybolmaması için depolama anahtarı aynı kaldı.) Sunucu yok: veriler bu cihazda (localStorage) saklanır.
    Fiyatlar data.js'den gelir; data.js Excel modelinden üretilir. Irk listesi breeds.js'dedir. */
 "use strict";
 const D = window.PATIYE_DATA;
@@ -156,6 +156,8 @@ const blank = () => ({
   pendingBasket: null,
   draft: null,       // kutu düzenleme ekranındaki kaydedilmemiş değişiklikler
   deliveryDay: 25, address: "", status: "active", skipDate: null, pausedUntil: null,
+  paidBox: null,     // o kutunun ödeme anındaki içeriği ve tutarı
+  resumedAt: null,   // aradan dönüş ya da yeniden başlatma günü
   paidFor: null,     // ödemesi alınmış, yoldaki kutunun tarihi (atlama/duraklatma/gün değişikliği bunu etkilemez)
   lastBox: null,     // en son teslim edilen kutunun tarihi
   cancelledAt: null, dayChangedAt: null,
@@ -255,7 +257,7 @@ function ageText(birth) {
 function ageMonths(birth) {
   if (!birth) return 24;
   const b = pd(birth), n = today();
-  return (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth();
+  return (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth() - (n.getDate() < b.getDate() ? 1 : 0);
 }
 const validWeight = (w) => { const k = parseFloat(String(w).replace(",", ".")); return k >= 0.5 && k <= 100; };
 // Pati ölçüsü: ön patinin en geniş yeri (mm). Ayakkabı bedeli bundan seçilir (tablo TAHMİN; tedarikçinin beden tablosuyla güncellenmeli)
@@ -286,7 +288,10 @@ function autoResume() {
 function scheduleFrom(n) {
   let d = monthDay(n.getFullYear(), n.getMonth(), S.deliveryDay);
   if (d <= n) d = monthDay(n.getFullYear(), n.getMonth() + 1, S.deliveryDay);
-  for (let g = 0; g < 4; g++) {
+  // ödeme günü geçtikten sonra başlatılan, devam ettirilen ya da günü değiştirilen abonelikte o ayın kutusu yetişmez
+  const since = inApp() ? [S.startedAt, S.resumedAt, S.dayChangedAt].filter(Boolean).map(pd).sort((a, b) => b - a)[0] : today();
+  for (let g = 0; g < 8; g++) {
+    if (since && chargeDateOf(d) < since) { d = monthDay(d.getFullYear(), d.getMonth() + 1, S.deliveryDay); continue; }
     if (S.status === "paused" && S.pausedUntil) { const until = pd(S.pausedUntil); while (d < until) d = monthDay(d.getFullYear(), d.getMonth() + 1, S.deliveryDay); }
     if (S.skipDate && iso(d) === S.skipDate) { d = monthDay(d.getFullYear(), d.getMonth() + 1, S.deliveryDay); continue; }
     break;
@@ -303,6 +308,7 @@ function syncBilling() {
   if (S.step !== "app") return;
   const t = today(); let ch = false;
   if (S.skipNext) { const keep = S.skipDate; S.skipDate = null; S.skipDate = keep || iso(scheduleFrom(t)); delete S.skipNext; ch = true; } // eski kayıt
+  lockPaidBox(); // eski kayıtlarda ödenmiş kutunun içeriği henüz sabitlenmemiş olabilir
   if (S.paidFor && pd(S.paidFor) <= t) { S.lastBox = S.paidFor; S.paidFor = null; ch = true; awardBox(S.lastBox); }
   if (S.skipDate && addDays(pd(S.skipDate), 31) < t) { S.skipDate = null; ch = true; }
   if (S.lastBox && inSeason(pd(S.lastBox)) && !(S.points || []).some((x) => x.k === "kutu:" + S.lastBox)) awardBox(S.lastBox);
@@ -318,15 +324,29 @@ function syncBilling() {
       cur = d;
       if (pd(S.startedAt) > chargeDateOf(d) || (S.lastBox && iso(d) <= S.lastBox) || (S.dayChangedAt && pd(S.dayChangedAt) > chargeDateOf(d))) continue;
       ch = true;
-      if (d <= t) { S.lastBox = iso(d); awardBox(S.lastBox); } else { S.paidFor = iso(d); break; }
+      if (d <= t) { S.lastBox = iso(d); awardBox(S.lastBox); } else { S.paidFor = iso(d); lockPaidBox(); break; }
     }
   }
   if (S.lastSync !== iso(t)) { S.lastSync = iso(t); ch = true; }
   if (ch) save();
 }
+// Ödeme alınınca kutunun içeriği, tek seferlikleri ve tutarı sabitlenir. Sonraki değişiklikler bir sonraki kutuya yazılır.
+function lockPaidBox() {
+  if (!S.paidFor || (S.paidBox && S.paidBox.date === S.paidFor)) return;
+  const mine = S.oneTimeFor === S.paidFor, ot = mine ? S.oneTime : {};
+  S.paidBox = { date: S.paidFor, ot, base: baseItems(), total: round2(monthlyPrice() + oneTimeTotals(ot).urun) };
+  snapBox(S.paidFor, cepList(ot), true);
+  if (mine) { S.oneTime = {}; S.oneTimeFor = null; }
+  save();
+}
+const paidBox = () => (S.paidFor && pd(S.paidFor) > today() && S.paidBox && S.paidBox.date === S.paidFor ? S.paidBox : null);
+// Sıradaki kutunun tek seferlikleri (kilitliyse ödenmiş olanlar)
+const nextOneTime = () => { const p = paidBox(); return p ? p.ot : S.step !== "app" || S.oneTimeFor === iso(nextDelivery()) ? S.oneTime : {}; };
+const baseItems = () => (S.plan === "std" ? Object.fromEntries(SELLABLE.map((i) => [i.code, qs(i)])) : { ...S.basket });
 const chargeDateOf = (d) => addDays(d, -LOCK_DAYS);
 // Değişikliklerin uygulanacağı ilk kutu: ödemesi alınmış kutu kilitlidir
-const isLocked = (d) => S.step === "app" && ((S.paidFor && iso(d) === S.paidFor) || chargeDateOf(d) <= today());
+const inApp = () => S.step === "app" || !!(S.draft && S.draft.ctx === "app"); // kutu düzenleme ekranı da uygulamanın içi
+const isLocked = (d) => inApp() && ((S.paidFor && iso(d) === S.paidFor) || chargeDateOf(d) <= today());
 function editableDelivery() {
   const d = nextDelivery();
   return isLocked(d) ? scheduleFrom(d) : d;
@@ -393,9 +413,10 @@ function recommend() {
   }
   if (big && ageMonths(S.dog.birth) >= 84) b.R = Math.max(b.R, 1); // 7 yaş+ büyük ırk: eklem destekli ödül
   if (puppy) { b.F = 0; b.G = 0; b.I = 0; b.O = 0; b.P = 0; b.S = 0; if (mini) b.M = 1; else b.H = 1; }
-  for (const i of SELLABLE) if (!isAllowed(i)) b[i.code] = 0;
+  const no = disliked();
+  for (const i of SELLABLE) if (!isAllowed(i) || no.includes(i.code)) b[i.code] = 0;
   const fill = (mini ? ["D", "L", "T", "V", "M", "B"] : big ? ["D", "S", "O", "T", "Q", "B"] : ["D", "G", "F", "T", "H", "B"])
-    .filter((x) => isAllowed(ITEM[x]) && !(puppy && ["G", "F", "I", "O", "S"].includes(x)));
+    .filter((x) => isAllowed(ITEM[x]) && !no.includes(x) && !(puppy && ["G", "F", "I", "O", "S"].includes(x)));
   let guard = 0;
   while (fill.length && basketTotals(b).urun < D.minSepet && guard++ < 20) { const c = fill[guard % fill.length]; b[c] += 1; }
   return b;
@@ -487,13 +508,13 @@ function toyPrefText() {
   return [t.join(", "), sz ? `${sz.toLocaleLowerCase("tr-TR")} boy` : ""].filter(Boolean).join(" · ");
 }
 const monthlyPrice = () => (S.plan === "std" ? D.pStd : basketTotals(S.basket).total);
-const nextBoxPrice = () => monthlyPrice() + oneTimeTotals().urun;
+const nextBoxPrice = () => { const p = paidBox(); return p ? p.total : round2(monthlyPrice() + oneTimeTotals(nextOneTime()).urun); };
 const planName = () => (S.plan === "std" ? "Standart" : "Kişiselleştirilmiş");
 
 // Takvim cepleri: ürünler + hediyeler; boş kalan cepler aktivite kartı olur
 // Teslim edilen kutunun içeriği sabitlenir: sonradan sepet, kilo ya da plan değişse de elindeki kutunun takvimi değişmez
-function snapBox(bk, list) {
-  if (S.demoDelivered || (S.boxes || {})[bk]) return;
+function snapBox(bk, list, force) {
+  if ((S.demoDelivered && !force) || (S.boxes || {})[bk]) return;
   const keys = Object.keys(S.boxes || {}).sort().slice(-2);
   S.boxes = Object.fromEntries([...keys.map((k) => [k, S.boxes[k]]), [bk, list]]);
 }
@@ -505,7 +526,7 @@ function boxList(bk) {
 }
 function cepList(extra) {
   const units = [];
-  const b = S.plan === "std" ? Object.fromEntries(SELLABLE.map((i) => [i.code, qs(i)])) : S.basket;
+  const b = baseItems();
   for (const src of [b, extra || {}]) for (const [c, q] of Object.entries(src)) if (ITEM[c] && !ITEM[c].gift) for (let k = 0; k < q; k++) units.push(c);
   const target = S.plan === "std" ? Math.max(D.cepStd, units.length + HEDIYE) : Math.min(D.cepMax, Math.max(D.cepMin, units.length + HEDIYE));
   const order = ["W", "H", "M", "I", "N", "P", "Q", "U", "C", "L", "D", "R", "F", "G", "O", "S", "E", "T", "K", "V", "B", "A"];
@@ -585,6 +606,12 @@ function greeting() { const h = new Date().getHours(); return h < 6 ? "İyi gece
 const pocketTitle = (p) => p.card ? p.card[0] : p.gift ? "Özel hediye" : ITEM[p.c].name.split("(")[0].trim();
 const pocketKind = (p) => p.card ? "Aktivite kartı" : p.gift ? "Hediye" : ({ ihtiyac: "İhtiyaç", odul: "Ödül", cigneme: "Çiğneme", bakim: "Bakım", oyuncak: "Oyuncak" }[ITEM[p.c].cat] || "Ürün");
 const pocketIconKey = (p) => (p.card ? "card" : p.c);
+// Son puanı "Sevmedi" olan ödül, çiğneme ve oyuncaklar (önerilen sepete konmaz)
+function disliked() {
+  const last = {};
+  for (const k of Object.keys(S.ratings || {}).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) { const c = (S.rcode || {})[k]; if (c && ITEM[c]) last[c] = S.ratings[k]; }
+  return Object.keys(last).filter((c) => last[c] === "sevmedi" && ["odul", "cigneme", "oyuncak"].includes(ITEM[c].cat));
+}
 function favorites() {
   const out = {};
   for (const [k, v] of Object.entries(S.ratings || {})) { const c = (S.rcode || {})[k]; if (v === "bayildi" && c && ITEM[c] && !ITEM[c].gift) out[c] = true; }
@@ -633,7 +660,7 @@ function nextBoxCard() {
   if (S.status === "cancelled" && !S.paidFor) return `<div class="card nextbox"><p class="tiny mut">Abonelik</p><h3 style="margin:2px 0">İptal edildi</h3><p class="small mut">Yeni kutu gönderilmez. Aşı hatırlatmaların ve profilin çalışmaya devam eder.</p><button type="button" class="btn sm" id="reactivate" style="margin-top:10px">Aboneliği yeniden başlat</button></div>`;
   const nd = nextDelivery(), days = Math.max(0, Math.round((nd - today()) / 864e5));
   return `<div class="card nextbox"><div class="row" style="justify-content:space-between;align-items:center">
-<div><p class="tiny mut">Sıradaki kutu</p><h3 style="margin:2px 0">${fmtShort(nd)}</h3><p class="tiny mut">${planName()} · ${tl(nextBoxPrice())}${oneTimeTotals().cep ? " (tek seferlikler dahil)" : ""}</p></div>
+<div><p class="tiny mut">Sıradaki kutu</p><h3 style="margin:2px 0">${fmtShort(nd)}</h3><p class="tiny mut">${planName()} · ${tl(nextBoxPrice())}${oneTimeTotals(nextOneTime()).cep ? " (tek seferlikler dahil)" : ""}</p></div>
 <div class="count"><b>${days}</b><span>gün</span></div></div>
 ${S.status === "cancelled" ? `<p class="tiny mut" style="margin-top:8px">Abonelik iptal edildi; ödemesi alınan bu kutu son kutundur.</p>` : `<div class="row" style="margin-top:10px">${S.plan === "kis" ? `<button type="button" class="btn sm ghost" id="editBox">Kutunu düzenle</button>` : ""}<button type="button" class="btn sm ghost" id="addOnce">Tek seferlik ekle</button></div>`}</div>`;
 }
@@ -906,7 +933,7 @@ ${giftRow()}
 <div class="card"><h3>Özet</h3>
 ${line("Paket", planName())}${line("Aylık tutar", tl(monthlyPrice()))}
 ${oneTimeTotals().cep ? line("İlk kutu (tek seferlikler dahil)", tl(nextBoxPrice())) : ""}
-${line("İlk teslimat", fmtDate(first))}${line("İlk ödeme", "Abonelik başlarken")}</div>
+${line("İlk teslimat", fmtDate(first))}${line("İlk ödeme", chargeDateOf(first) <= today() ? "Bugün" : fmtDate(chargeDateOf(first)))}</div>
 <div class="alert info">Ödeme adımı bu prototipte yoktur; kart bilgisi istenmez. Canlı sürümde ödeme kuruluşunun (iyzico/PayTR) güvenli sayfası kullanılacak.</div>
 <button type="button" class="btn" id="finish" ${S.address.trim().length >= 10 ? "" : "disabled"}>Aboneliği başlat (demo)</button>
 <p class="tiny mut center" id="addrHint" style="margin-top:6px">${S.address.trim().length >= 10 ? "" : "Devam etmek için adresi yaz."}</p>`, { back: S.plan === "kis" ? "__toBuild" : "ob3", nav: false });
@@ -919,18 +946,18 @@ ${line("İlk teslimat", fmtDate(first))}${line("İlk ödeme", "Abonelik başlark
     const nd = nextDelivery();
     const demoLink = `<p class="center" style="margin-top:14px"><button type="button" class="link sm mut2" id="demoStart">${S.demoDelivered ? "Demo görünümünü kapat" : "Demo: kutu 3 gün önce gelmiş gibi göster"}</button></p>`;
     if (!boxDate && S.status === "cancelled" && !S.paidFor) {
-      return shell(`${esc(gen(S.dog.name))} takvimi`, `<div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>Aboneliğin iptal edildi</h2><p class="small">Yeniden başlatırsan ilk kutu ${fmtDate(scheduleFrom(addDays(today(), LOCK_DAYS)))} tarihinde gelir.</p></div>${BOX_ART}</div>
+      return shell(`${esc(gen(S.dog.name))} takvimi`, `<div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>Aboneliğin iptal edildi</h2><p class="small">Yeniden başlatırsan ilk kutu ${fmtDate(scheduleFrom(addDays(today(), LOCK_DAYS - 1)))} tarihinde gelir.</p></div>${BOX_ART}</div>
 ${reminderBanner()}${nextBoxCard()}`);
     }
     if (!boxDate) {
       const days = Math.max(0, Math.round((nd - today()) / 864e5));
-      const b0 = S.plan === "std" ? Object.fromEntries(SELLABLE.map((i) => [i.code, qs(i)])) : S.basket;
-      const otHere = S.oneTimeFor === iso(nd) ? S.oneTime : {};
+      const b0 = paidBox() ? paidBox().base : baseItems();
+      const otHere = nextOneTime();
       const b = Object.fromEntries(SELLABLE.map((i) => [i.code, (b0[i.code] || 0) + (otHere[i.code] || 0)]));
       const prev = SELLABLE.filter((i) => b[i.code] > 0);
       return shell(`${esc(gen(S.dog.name))} takvimi`, `
 <div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>${S.status === "paused" ? "Abonelik duraklatıldı" : days === 0 ? "Kutun bugün geliyor" : `Kutuna <span>${days}</span> gün kaldı`}</h2>
-<p class="small">${fmtDate(nd)} · ${cepList(S.oneTimeFor === iso(nd) ? S.oneTime : null).length} cep</p></div>${BOX_ART}</div>
+<p class="small">${fmtDate(nd)} · ${((paidBox() && (S.boxes || {})[iso(nd)]) || cepList(otHere)).length} cep</p></div>${BOX_ART}</div>
 ${reminderBanner()}
 <div class="card"><h3>Bu kutuda neler var</h3><div class="peek">${prev.map((i) => `<div class="pk">${picon(i.code, 34)}<span>${esc(nm(i).split("(")[0].trim())}</span><b>×${b[i.code]}</b>${otHere[i.code] ? '<em class="otb">tek seferlik</em>' : ""}</div>`).join("")}
 ${HEDIYE ? `<div class="pk">${picon("J", 34)}<span>Özel hediye</span><b>×${HEDIYE}</b></div>` : ""}</div>
@@ -995,8 +1022,11 @@ ${demoLink}`);
     const isStd = S.plan === "std";
     const ot = oneTimeTotals();
     const ed = editableDelivery();
-    const otCard = ot.cep ? `<div class="card ot"><h3>Tek seferlik · ${fmtDate(S.oneTimeFor || ed)} kutusu</h3>${SELLABLE.filter((i) => S.oneTime[i.code] > 0).map((i) => line(`${S.oneTime[i.code]} × ${esc(nmB(i))}`, "+" + tl(i.price * S.oneTime[i.code]))).join("")}
-${line("<b>Bu kutunun toplamı</b>", tl(nextBoxPrice()), "sep")}</div>` : "";
+    const pb = paidBox();
+    const paidCard = pb && oneTimeTotals(pb.ot).cep ? `<div class="card ot"><h3>Tek seferlik · ${fmtDate(pb.date)} kutusu</h3><p class="tiny mut">Ödemesi alındı, kutu hazırlanıyor.</p>${SELLABLE.filter((i) => pb.ot[i.code] > 0).map((i) => line(`${pb.ot[i.code]} × ${esc(nmB(i))}`, "+" + tl(i.price * pb.ot[i.code]))).join("")}
+${line("<b>Bu kutunun toplamı</b>", tl(pb.total), "sep")}</div>` : "";
+    const otCard = paidCard + (ot.cep ? `<div class="card ot"><h3>Tek seferlik · ${fmtDate(S.oneTimeFor || ed)} kutusu</h3>${SELLABLE.filter((i) => S.oneTime[i.code] > 0).map((i) => line(`${S.oneTime[i.code]} × ${esc(nmB(i))}`, "+" + tl(i.price * S.oneTime[i.code]))).join("")}
+${line("<b>Bu kutunun toplamı</b>", tl(round2(monthlyPrice() + ot.urun)), "sep")}</div>` : "");
     const needPaw = (S.plan === "std" || S.basket.W > 0 || (S.oneTime || {}).W > 0) && !validPaw(S.dog.paw);
     const pawWarn = needPaw ? `<div class="alert warn">Ayakkabının bedeni için ${esc(gen(S.dog.name))} pati ölçüsü gerekli. <button type="button" class="link" data-tab="profil">Profil'de gir</button></div>` : "";
     const hero = pawWarn + `<div class="hero"><h3>${planName()} · ${tl(monthlyPrice())}/ay</h3><p>Sıradaki teslimat ${fmtDate(nextDelivery())} · ödeme ${fmtDate(chargeDateOf(nextDelivery()))}${lockedDelivery() ? " (alındı, kutu hazırlanıyor)" : ""}</p></div>`;
@@ -1145,7 +1175,7 @@ ${ch.length && inSeason() ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div 
     const st = paused ? `Duraklatıldı (${fmtDate(S.pausedUntil)} tarihine kadar)` : S.skipDate ? `${fmtDate(S.skipDate)} kutusu atlanacak` : "Aktif";
     const nd = nextDelivery();
     return shell("Profil", `${subnav()}
-<div class="hero"><h3>${planName()} · aylık</h3><p>Durum: ${st}<br>Sıradaki teslimat ${fmtDate(nd)} · ödeme ${fmtDate(chargeDateOf(nd))}<br>Tutar ${tl(nextBoxPrice())}${oneTimeTotals().cep ? " (tek seferlikler dahil)" : ""}</p></div>
+<div class="hero"><h3>${planName()} · aylık</h3><p>Durum: ${st}<br>Sıradaki teslimat ${fmtDate(nd)} · ödeme ${fmtDate(chargeDateOf(nd))}<br>Tutar ${tl(nextBoxPrice())}${oneTimeTotals(nextOneTime()).cep ? " (tek seferlikler dahil)" : ""}</p></div>
 <label class="f">Teslimat günü (her ay)</label>${S.paidFor ? `<p class="tiny mut">${fmtDate(S.paidFor)} kutusunun ödemesi alındı; o kutu bu tarihte gelir. Yeni gün sonraki kutudan itibaren geçerli olur.</p>` : ""}<div class="days chips">${DAYS.map((d) => chip(String(d), S.deliveryDay === d, `data-day="${d}"`)).join("")}</div>
 <div class="list" style="margin-top:10px">
 <button type="button" class="li" data-tab="kutu"><span>Paket ve kutu içeriği</span><span>${planName()} ›</span></button>
@@ -1355,7 +1385,7 @@ document.addEventListener("click", (e) => {
   }
   if (ds.delvac) {
     const prev = [...S.vaccines]; const v = [...S.vaccines]; const [rm] = v.splice(+ds.delvac, 1);
-    set({ vaccines: v }); toast(`"${rm.name}" silindi.`, { label: "Geri al", run: () => set({ vaccines: prev }) });
+    set({ vaccines: v, _vNextFor: null }); toast(`"${rm.name}" silindi.`, { label: "Geri al", run: () => set({ vaccines: prev }) });
     return;
   }
   if (ds.r) return set({ _reason: S._reason === ds.r ? null : ds.r });
@@ -1450,8 +1480,8 @@ document.addEventListener("click", (e) => {
     case "discard": S.draft = null; set({ step: "app", tab: "kutu", _leaveAsk: false }); break;
     case "finish": {
       if (S.address.trim().length < 10) break;
-      if (!S.weights.length) S.weights = [{ d: today().toISOString(), kg: parseFloat(S.dog.weight) }];
-      set({ step: "app", tab: "takvim", startedAt: today().toISOString(), status: "active", tour: 1 });
+      if (!S.weights.length) S.weights = [{ d: iso(today()), kg: parseFloat(S.dog.weight) }];
+      set({ step: "app", tab: "takvim", startedAt: iso(today()), status: "active", tour: 1 });
       toast("Aboneliğin başladı (demo).");
       break;
     }
@@ -1497,7 +1527,7 @@ document.addEventListener("click", (e) => {
       const kg = parseFloat(($("#newW").value || "").replace(",", "."));
       if (!validWeight(kg)) { toast("0,5 ile 100 kg arasında bir kilo gir."); break; }
       const old = parseFloat(S.dog.weight) || kg;
-      S.weights = [...S.weights, { d: today().toISOString(), kg }]; S.dog.weight = String(kg);
+      S.weights = [...S.weights, { d: iso(today()), kg }]; S.dog.weight = String(kg);
       const ch = (kg - old) / old;
       if (Math.abs(ch) >= 0.05 || sizeClass(old) !== sizeClass(kg)) profileChanged();
       S._wNote = Math.abs(ch) >= 0.05 ? `Kilo ${ch > 0 ? "artışı" : "düşüşü"} algılandı (${String(old).replace(".", ",")} → ${String(kg).replace(".", ",")} kg). ${S.plan === "std" ? "Standart pakette ödül miktarı otomatik ayarlanır." : S.pendingBasket ? "Kişiselleştirilmiş kutun için yeni öneri hazırlandı." : "Mevcut sepetin yeni kiloya da uygun."} Kilo değişimi sürüyorsa veterinerine danış.` : "";
@@ -1513,7 +1543,7 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "pause": case "pause2": {
-      if (S.status === "paused") { set({ status: "active", pausedUntil: null }); toast(`Abonelik devam ediyor. Sıradaki teslimat: ${fmtDate(nextDelivery())}.`); break; }
+      if (S.status === "paused") { set({ status: "active", pausedUntil: null, resumedAt: iso(today()) }); toast(`Abonelik devam ediyor. Sıradaki teslimat: ${fmtDate(nextDelivery())}.`); break; }
       const n = today();
       set({ status: "paused", pausedUntil: iso(monthDay(n.getFullYear(), n.getMonth() + 2, n.getDate())), skipDate: null, _cancel: false, _reason: null, tab: "abone" });
       toast(`2 ay ara verildi.${S.paidFor ? ` Ödemesi alınan ${fmtShort(S.paidFor)} kutusu yine gelir.` : ""} Sıradaki teslimat: ${fmtDate(nextDelivery())}.`);
@@ -1526,7 +1556,7 @@ document.addEventListener("click", (e) => {
       set({ status: "cancelled", cancelledAt: iso(today()), skipDate: null, _cancel: false, _reason: null, oneTime: keepOT ? S.oneTime : {}, oneTimeFor: keepOT ? S.oneTimeFor : null });
       break;
     }
-    case "reactivate": set({ status: "active", pausedUntil: null, skipDate: null, cancelledAt: null, tab: "abone" }); toast(`Aboneliğin yeniden başladı. Sıradaki teslimat: ${fmtDate(nextDelivery())}.`); break;
+    case "reactivate": set({ status: "active", pausedUntil: null, skipDate: null, cancelledAt: null, resumedAt: iso(today()), tab: "abone" }); toast(`Aboneliğin yeniden başladı. Sıradaki teslimat: ${fmtDate(nextDelivery())}.`); break;
     case "addrEdit": set({ _editAddr: true }); setTimeout(() => { const a = $("#addrIn"); if (a) a.focus(); }, 0); break;
     case "addrCancel": set({ _editAddr: false }); break;
     case "addrSave": {
