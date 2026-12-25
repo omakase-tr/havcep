@@ -305,11 +305,23 @@ function syncBilling() {
   if (S.skipNext) { const keep = S.skipDate; S.skipDate = null; S.skipDate = keep || iso(scheduleFrom(t)); delete S.skipNext; ch = true; } // eski kayıt
   if (S.paidFor && pd(S.paidFor) <= t) { S.lastBox = S.paidFor; S.paidFor = null; ch = true; awardBox(S.lastBox); }
   if (S.skipDate && addDays(pd(S.skipDate), 31) < t) { S.skipDate = null; ch = true; }
-  if (!S.paidFor && S.status === "active" && S.startedAt) {
-    const d = scheduleFrom(t);
-    if (chargeDateOf(d) <= t && pd(S.startedAt) <= chargeDateOf(d)) { S.paidFor = iso(d); ch = true; }
-  }
   if (S.lastBox && inSeason(pd(S.lastBox)) && !(S.points || []).some((x) => x.k === "kutu:" + S.lastBox)) awardBox(S.lastBox);
+  // Son açılıştan bu yana ödeme günü gelmiş kutuları sırayla işle. Uygulama ödeme ile teslimat
+  // arasındaki 5 günde hiç açılmadıysa o kutu kaybolmasın; aradaki teslimatlar da sayılsın.
+  // Durum (ara, atlama, iptal) yalnızca uygulama açıkken değiştiği için bugünkü durum o günleri de anlatır.
+  if (!S.paidFor && S.startedAt && S.status !== "cancelled" || (S.status === "cancelled" && S.cancelledAt && !S.paidFor)) {
+    let cur = pd(S.lastSync || [S.lastBox, iso(addDays(pd(S.startedAt), -1))].filter(Boolean).sort().pop());
+    for (let g = 0; g < 14; g++) {
+      const d = scheduleFrom(cur);
+      if (chargeDateOf(d) > t) break;
+      if (S.status === "cancelled" && chargeDateOf(d) >= pd(S.cancelledAt)) break;
+      cur = d;
+      if (pd(S.startedAt) > chargeDateOf(d) || (S.lastBox && iso(d) <= S.lastBox) || (S.dayChangedAt && pd(S.dayChangedAt) > chargeDateOf(d))) continue;
+      ch = true;
+      if (d <= t) { S.lastBox = iso(d); awardBox(S.lastBox); } else { S.paidFor = iso(d); break; }
+    }
+  }
+  if (S.lastSync !== iso(t)) { S.lastSync = iso(t); ch = true; }
   if (ch) save();
 }
 const chargeDateOf = (d) => addDays(d, -LOCK_DAYS);
@@ -1227,7 +1239,7 @@ function profileChanged(quiet = false) {
 /* ------------------------------------------------------------ çizim */
 let lastView = "";
 function render() {
-  autoResume(); syncBilling(); cleanOneTime();
+  syncBilling(); autoResume(); syncBilling(); cleanOneTime(); // ara bitmeden önce aradaki aylar işlenir
   const app = $("#app");
   const main0 = app.querySelector("main");
   const view = S.step + "/" + S.tab + "/" + (S._cancel ? 1 : 0);
