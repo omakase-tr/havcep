@@ -172,14 +172,34 @@ const blank = () => ({
   demoDelivered: null,
 });
 let S = load();
+// Bozuk ya da eski biçimli kayıt (elle düzenlenmiş, yarım kalmış, başka sürümden gelen paylaşım bağlantısı) uygulamayı çökertmesin
+function sanitize(s) {
+  const B = blank(), isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+  const isDate = (x) => { if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false; const [y, m, d] = x.split("-").map(Number), t = new Date(y, m - 1, d); return t.getMonth() === m - 1 && t.getDate() === d; };
+  for (const k of ["basket", "oneTime", "opened", "ratings", "rcode", "boxes"]) if (k in s && !isObj(s[k])) s[k] = isObj(B[k]) ? B[k] : {};
+  for (const k of ["vaccines", "weights", "points", "advOrders"]) if (!Array.isArray(s[k])) s[k] = [];
+  s.vaccines = s.vaccines.filter((v) => isObj(v) && typeof v.name === "string" && v.name.trim()).map((v) => ({ ...v, done: isDate(v.done) ? v.done : null, next: isDate(v.next) ? v.next : null, remind: v.remind !== false }));
+  s.weights = s.weights.filter((w) => isObj(w) && Number.isFinite(+w.kg) && !isNaN(new Date(w.d)));
+  s.points = s.points.filter((x) => isObj(x) && typeof x.k === "string" && Number.isFinite(x.p) && isDate(x.d)).map((x) => ({ ...x, w: String(x.w || "") }));
+  s.advOrders = s.advOrders.filter(isObj);
+  for (const k of ["lastBox", "startedAt", "paidFor", "skipDate", "pausedUntil", "cancelledAt", "lastSync", "dayChangedAt", "resumedAt", "oneTimeFor"]) if (s[k] != null && !isDate(s[k])) s[k] = null;
+  s.deliveryDay = Number.isInteger(+s.deliveryDay) && +s.deliveryDay >= 1 && +s.deliveryDay <= 31 ? +s.deliveryDay : B.deliveryDay;
+  if (!["takvim", "kutu", "asi", "profil", "abone", "puan"].includes(s.tab)) s.tab = "takvim";
+  const d = s.dog;
+  for (const k of ["name", "weight", "paw", "food", "note", "sex"]) if (d[k] != null && typeof d[k] !== "string") d[k] = String(d[k]);
+  if (d.birth && !isDate(d.birth)) d.birth = "";
+  for (const k of ["allergies", "toys"]) d[k] = Array.isArray(d[k]) ? d[k].filter((x) => typeof x === "string") : typeof d[k] === "string" && d[k] ? [d[k]] : [];
+  if (s.step === "app" && !s.startedAt) { const n = new Date(); s.startedAt = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; }
+}
 function load(from) {
   let s;
   if (from) s = Object.assign(blank(), from);
   else try { s = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { s = blank(); }
   // geçici arayüz durumlarını temizle
   for (const k of Object.keys(s)) if (k.startsWith("_")) delete s[k];
-  s.dog = Object.assign(blank().dog, s.dog || {}); // eski kayıtlara yeni alanları ekle
+  s.dog = Object.assign(blank().dog, s.dog && typeof s.dog === "object" ? s.dog : {}); // eski kayıtlara yeni alanları ekle
   if (typeof s.dog.breed !== "string") s.dog.breed = "";
+  sanitize(s);
   // alerjiyle çakışan ürün sepette kalmasın (eski kayıtlar, sonradan etiketlenen ürünler)
   const al = s.dog.allergies || [];
   for (const it of window.PATIYE_DATA.items) if (it.tags.some((t) => al.includes(t))) for (const k of ["basket", "oneTime"]) if (s[k] && s[k][it.code]) s[k] = { ...s[k], [it.code]: 0 };
