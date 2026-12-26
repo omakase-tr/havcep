@@ -248,7 +248,7 @@ const tl = (x, d = 2) => (+x || 0).toLocaleString("tr-TR", { minimumFractionDigi
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel) => document.querySelector(sel);
 const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
-const fmtDate = (d) => pd(d).toLocaleDateString("tr-TR", { day: "2-digit", month: "long", year: "numeric" });
+const fmtDate = (d) => pd(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 // "YYYY-MM-DD" metnini yerel gece yarısı olarak oku (UTC kaymasını önler)
 const pd = (x) => { if (x instanceof Date) return new Date(x.getFullYear(), x.getMonth(), x.getDate()); const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(x); };
@@ -802,6 +802,17 @@ function tourSheet() {
 <div class="tourfoot"><div class="tdots">${TOUR.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("")}</div>
 <div class="row" style="gap:8px">${i ? `<button type="button" class="btn sm ghost" id="tourBack">Geri</button>` : ""}<button type="button" class="btn sm" id="tourNext">${last ? "Başlayalım" : "İleri"}</button></div></div></div>`;
 }
+// Kayıtta: seçilen gün ilk kutuyu geciktiriyorsa en erken geleni söyle
+function earliestHint() {
+  const keep = S.deliveryDay, opts = DAYS.map((d) => { S.deliveryDay = d; return [d, scheduleFrom(today())]; });
+  S.deliveryDay = keep;
+  const [bd, bdate] = opts.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const mine = opts.find(([d]) => d === keep);
+  if (!mine || bd === keep || (mine[1] - bdate) / 864e5 < 7) return "";
+  return `<b>En erken kutu için ${bd} gününü seç: ilk kutu ${fmtShort(bdate)} gelir.</b> `;
+}
+// Kişiselleştirilmiş pakette kutu oluşturma da bir adım
+const obTotal = () => (S.plan === "kis" ? 5 : 4);
 function shell(title, body, { back, step, nav = true } = {}) {
   return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
@@ -869,7 +880,7 @@ ${line("Standart · boya göre içerik", `${tl(D.pStd, 0)}/ay`)}${line("Kişisel
 ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun değil. İlk kutu hazırlanmadan önce Profil'den eklemeni hatırlatacağız; balon ayakkabının bedeni buna göre seçilir.</p>` : ""}
 <label class="f">Cinsiyet</label><div class="seg" data-field="sex">${seg([["disi", "Dişi"], ["erkek", "Erkek"]], d.sex)}</div>
 <button type="button" class="btn" id="next" ${ob1Ok() ? "" : "disabled"}>Devam</button>
-<p class="tiny mut center" id="nextHint" style="margin-top:6px">${ob1Hint()}</p>`, { back: "welcome", step: "1/4", nav: false });
+<p class="tiny mut center" id="nextHint" style="margin-top:6px">${ob1Hint()}</p>`, { back: "welcome", step: `1/${obTotal()}`, nav: false });
   },
 
   ob2() {
@@ -881,7 +892,7 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
 <label class="f">Evden yemek yiyor mu?</label><div class="seg" data-field="homeFood">${seg([["hayir", "Hayır"], ["bazen", "Bazen"], ["duzenli", "Düzenli"]], d.homeFood)}</div>
 <label class="f">Aktivite</label><div class="seg" data-field="activity">${seg([["sakin", "Sakin"], ["orta", "Orta"], ["cok", "Çok aktif"]], d.activity)}</div>
 <label class="f">Çiğneme</label><div class="seg" data-field="chew">${seg([["hafif", "Hafif"], ["orta", "Orta"], ["guclu", "Güçlü"]], d.chew)}</div>
-<button type="button" class="btn" data-go="ob3">Devam</button>`, { back: "ob1", step: "2/4", nav: false });
+<button type="button" class="btn" data-go="ob3">Devam</button>`, { back: "ob1", step: `2/${obTotal()}`, nav: false });
   },
 
   ob3() {
@@ -894,7 +905,7 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
 <button type="button" class="card pick ${S.plan === "kis" ? "sel" : ""}" data-plan="kis" aria-pressed="${S.plan === "kis"}"><h3>Kişiselleştirilmiş <span class="price"><small>${has ? "sepetin" : "önerilen"}</small> ${tl(rec.total, 0)}<small>/ay</small></span></h3>
 <p class="small mut">Ürünleri ve adetlerini sen seçersin, fiyat anında hesaplanır. İstersen sadece bir kutuya tek seferlik ürün de eklersin.</p>
 <ul class="dots"><li>Fiyat = seçtiğin ürünler + ${tl(D.hizmet, 0)} (takvim kutusu, kargo, ${HEDIYE} özel hediye)</li><li>En az ${tl(D.minSepet, 0)} ürün, ${D.cepMin}-${D.cepMax} cep</li></ul></button>
-<button type="button" class="btn" id="planNext" ${S.plan ? "" : "disabled"}>${S.plan === "kis" ? "Kutunu oluştur" : S.plan === "std" ? "Devam" : "Bir paket seç"}</button>`, { back: "ob2", step: "3/4", nav: false });
+<button type="button" class="btn" id="planNext" ${S.plan ? "" : "disabled"}>${S.plan === "kis" ? "Kutunu oluştur" : S.plan === "std" ? "Devam" : "Bir paket seç"}</button>`, { back: "ob2", step: `3/${obTotal()}`, nav: false });
   },
 
   build() {
@@ -941,14 +952,14 @@ ${giftRow()}
 <div class="row" style="margin-top:8px">${mode === "duzenli" ? `<button type="button" class="btn ghost sm" id="recBtn">Önerilen sepeti uygula</button>` : ""}${ot.cep ? `<button type="button" class="btn ghost sm" id="clearOT">Tek seferlikleri temizle</button>` : ""}</div>
 <div class="sumbar">${leave || `${sumbar}${warn}
 <button type="button" class="btn" id="buildOk" ${ok ? "" : "disabled"}>${dr.ctx === "app" ? (dirty ? "Değişiklikleri kaydet" : "Kapat") : "Kutuyu onayla"}</button>`}</div>`,
-      { back: "__buildBack", step: dr.ctx === "app" ? "" : "4/4", nav: false });
+      { back: "__buildBack", step: dr.ctx === "app" ? "" : `4/${obTotal()}`, nav: false });
   },
 
   ob4() {
     const first = nextDelivery();
     return shell("Teslimat", `
 <label class="f">Her ay teslimat günü</label><div class="days chips">${DAYS.map((d) => chip(String(d), S.deliveryDay === d, `data-day="${d}"`)).join("")}</div>
-<p class="tiny mut" style="margin-top:6px">Ödeme teslimattan ${LOCK_DAYS} gün önce alınır; kutu o gün kilitlenir. Değişiklikler sonraki kutuya geçer.</p>
+<p class="tiny mut" style="margin-top:6px">${earliestHint()}Ödeme teslimattan ${LOCK_DAYS} gün önce alınır; kutu o gün kilitlenir. Değişiklikler sonraki kutuya geçer.</p>
 <label class="f" for="addr">Teslimat adresi</label><textarea id="addr" rows="2" placeholder="Mahalle, sokak, no, ilçe, il" maxlength="200">${esc(S.address)}</textarea>
 <div class="card"><h3>Özet</h3>
 ${line("Paket", planName())}${line("Aylık tutar", tl(monthlyPrice()))}
@@ -956,7 +967,7 @@ ${oneTimeTotals().cep ? line("İlk kutu (tek seferlikler dahil)", tl(nextBoxPric
 ${line("İlk teslimat", fmtDate(first))}${line("İlk ödeme", chargeDateOf(first) <= today() ? "Bugün" : fmtDate(chargeDateOf(first)))}</div>
 <div class="alert info">Ödeme adımı bu prototipte yoktur; kart bilgisi istenmez. Canlı sürümde ödeme kuruluşunun (iyzico/PayTR) güvenli sayfası kullanılacak.</div>
 <button type="button" class="btn" id="finish" ${S.address.trim().length >= 10 ? "" : "disabled"}>Aboneliği başlat (demo)</button>
-<p class="tiny mut center" id="addrHint" style="margin-top:6px">${S.address.trim().length >= 10 ? "" : "Devam etmek için adresi yaz."}</p>`, { back: S.plan === "kis" ? "__toBuild" : "ob3", nav: false });
+<p class="tiny mut center" id="addrHint" style="margin-top:6px">${S.address.trim().length >= 10 ? "" : "Devam etmek için adresi yaz."}</p>`, { back: S.plan === "kis" ? "__toBuild" : "ob3", step: `${obTotal()}/${obTotal()}`, nav: false });
   },
 
   /* ---------------- uygulama içi sekmeler */
@@ -979,7 +990,7 @@ ${reminderBanner()}${nextBoxCard()}`);
 <div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>${S.status === "paused" ? "Abonelik duraklatıldı" : days === 0 ? "Kutun bugün geliyor" : `Kutuna <span>${days}</span> gün kaldı`}</h2>
 <p class="small">${fmtDate(nd)} · ${((paidBox() && (S.boxes || {})[iso(nd)]) || cepList(otHere)).length} cep</p></div>${BOX_ART}</div>
 ${reminderBanner()}
-<div class="card"><h3>Bu kutuda neler var</h3><div class="peek">${prev.map((i) => `<div class="pk">${picon(i.code, 34)}<span>${esc(nm(i).split("(")[0].trim())}</span><b>×${b[i.code]}</b>${otHere[i.code] ? '<em class="otb">tek seferlik</em>' : ""}</div>`).join("")}
+<div class="card"><h3>Bu kutuda neler var</h3><div class="peek">${prev.map((i) => `<div class="pk">${picon(i.code, 34)}<span>${esc(nm(i).split("(")[0].trim())}</span><b>×${b[i.code]}</b>${otHere[i.code] ? `<em class="otb">${otHere[i.code] < b[i.code] ? `${otHere[i.code]} tek seferlik` : "tek seferlik"}</em>` : ""}</div>`).join("")}
 ${HEDIYE ? `<div class="pk">${picon("J", 34)}<span>Özel hediye</span><b>×${HEDIYE}</b></div>` : ""}</div>
 <p class="tiny mut" style="margin-top:8px">Hangi gün hangi cebin açılacağı sürpriz kalır.</p></div>
 ${factCard()}
@@ -1100,7 +1111,7 @@ ${canRemind && on ? `<p class="tiny mut vwhen">${fmtShort(addDays(nx, -1))} ve $
     const form = S._vform ? `<div class="card vform" id="vacForm"><div class="vfh"><h3>Yeni kayıt</h3><button type="button" class="link sm" id="vacClose">Kapat</button></div>
 <label class="f" id="vPickL">Aşı türü</label>
 <button type="button" class="picker ${S._vpick ? "open" : ""}" id="vPick" aria-expanded="${!!S._vpick}" aria-labelledby="vPickL">${sel ? `<b>${esc(sel === "__other" ? "Kendin ekle" : sel)}</b>` : `<span class="mut">Listeden seç ya da kendin ekle</span>`}<i aria-hidden="true"></i></button>
-${S._vpick ? `<div class="vlist" role="listbox" aria-label="Aşı türleri"><input id="vq" type="search" placeholder="Ara: kuduz, parazit, karma..." value="${esc(S._vq || "")}" autocomplete="off">
+${S._vpick ? `<div class="vlist" role="listbox" aria-label="Aşı türleri"><input id="vq" type="search" aria-label="Aşı ara" placeholder="Ara: kuduz, parazit, karma..." value="${esc(S._vq || "")}" autocomplete="off">
 ${opts || `<p class="tiny mut" style="padding:8px 4px">Listede bulunamadı. Aşağıdan kendin ekleyebilirsin.</p>`}
 <button type="button" class="vopt add ${sel === "__other" ? "on" : ""}" data-vtype="__other" role="option"><b>+ Kendin ekle</b><span>Karnedeki adı listede yoksa yaz</span></button>
 <p class="tiny mut" style="padding:6px 4px 2px">Türkiye'de köpeklere yaygın yapılan aşı ve uygulamalar. Liste yalnızca yazmayı kolaylaştırır; aşı önermez.</p></div>` : ""}
