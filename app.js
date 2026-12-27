@@ -898,7 +898,7 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
     const rows = list.map((i) => {
       const q = cur[i.code] || 0, bl = blockedBy(i);
       const other = mode === "tek" ? (!onlyOnce && b[i.code] ? `Her ay ${b[i.code]} adet geliyor` : "") : (o[i.code] ? `+${o[i.code]} tek seferlik` : "");
-      return `<div class="item ${bl.length ? "dis" : ""} ${mode === "tek" && q ? "ot" : ""}"><div class="nm">${esc(nm(i))}${SZ_TAG[i.size] ? ` <span class="sz ${fitsSize(i) ? "fit" : ""}">${SZ_TAG[i.size]}</span>` : ""}<em>${bl.length ? "Alerji nedeniyle kilitli" : tl(i.price) + " / adet"}${!bl.length && !fitsSize(i) ? " · " + esc(S.dog.name) + " için boyu uygun olmayabilir" : ""}${i.code === "W" ? (validPaw(S.dog.paw) ? ` · beden ${bootSize(S.dog.paw)}` : ` · <span class="err">beden için Profil'den pati ölçüsü gir</span>`) : ""}${other && !bl.length ? ` · <span class="tag">${other}</span>` : ""}</em></div>
+      return `<div class="item ${bl.length ? "dis" : ""} ${mode === "tek" && q ? "ot" : ""}"><div class="nm">${esc(nm(i)).replace(/\//g, "/<wbr>")}${SZ_TAG[i.size] ? ` <span class="sz ${fitsSize(i) ? "fit" : ""}">${SZ_TAG[i.size]}</span>` : ""}<em>${bl.length ? "Alerji nedeniyle kilitli" : tl(i.price) + " / adet"}${!bl.length && !fitsSize(i) ? " · " + esc(S.dog.name) + " için boyu uygun olmayabilir" : ""}${i.code === "W" ? (validPaw(S.dog.paw) ? ` · beden ${bootSize(S.dog.paw)}` : ` · <span class="err">beden için Profil'den pati ölçüsü gir</span>`) : ""}${other && !bl.length ? ` · <span class="tag">${other}</span>` : ""}</em></div>
 <div class="stp"><button type="button" data-dec="${i.code}" ${q <= 0 ? "disabled" : ""} aria-label="${esc(i.name)} azalt">−</button><b aria-live="polite">${q}</b><button type="button" data-inc="${i.code}" ${bl.length || full ? "disabled" : ""} aria-label="${esc(i.name)} artır">+</button></div>
 <div class="pr">${q ? tl(i.price * q) : "–"}</div></div>`;
     }).join("");
@@ -915,7 +915,7 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
 <div class="t"><span>${target} kutusu</span><b>${tl(D.pStd + ot.urun)}</b></div>`
       : `${line(`Her ay: ürünler (${t.cep} cep, hediyeler dahil)`, tl(t.urun))}${line(`Takvim kutusu + kargo + ${HEDIYE} hediye`, tl(D.hizmet))}
 <div class="t"><span>Aylık toplam</span><b id="total">${tl(t.total)}</b></div>
-${ot.cep ? `${line(`Tek seferlik ek (${ot.cep} ürün)`, "+" + tl(ot.urun), "ot")}${line(`<b>${target} kutusu</b>`, tl(t.total + ot.urun))}` : ""}`;
+${ot.cep ? `${line(`Tek seferlik ek (${ot.cep} ürün)`, "+" + tl(ot.urun), "ot")}${line(`<b>${target} kutusu</b>`, tl(t.total + ot.urun), "keep")}` : ""}`;
     const leave = S._leaveAsk ? `<div class="alert warn">Kaydedilmemiş değişiklikler var.<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="buildOk" ${ok ? "" : "disabled"}>Kaydet</button><button type="button" class="btn sm ghost" id="discard">Kaydetmeden çık</button></div></div>` : "";
     return shell(onlyOnce ? "Tek seferlik ekle" : "Kutunu oluştur", `
 ${allergyNote()}
@@ -925,7 +925,7 @@ ${lockedDelivery() ? `<div class="alert info">${fmtDate(lockedDelivery())} kutus
 <div class="tabs">${CATS.slice(0, 2).map(([k, l]) => chip(l, cat === k, `data-cat="${k}"`)).join("")}${dogSize() !== "orta" ? chip(dogSize() === "mini" ? "Küçük ırka özel" : "Büyük ırka özel", cat === "boy", `data-cat="boy"`) : ""}${CATS.slice(2).map(([k, l]) => chip(l, cat === k, `data-cat="${k}"`)).join("")}</div>
 ${rows || `<p class="mut small" style="margin:10px 0">Bu kategoride seçili ürün yok.</p>`}
 ${giftRow()}
-<div class="row" style="margin-top:8px">${mode === "duzenli" ? `<button type="button" class="btn ghost sm" id="recBtn">Önerilen sepeti uygula</button>` : ""}${ot.cep ? `<button type="button" class="btn ghost sm" id="clearOT">Tek seferlikleri temizle</button>` : ""}</div>
+<div class="row" style="margin-top:8px;flex-wrap:wrap">${mode === "duzenli" ? `<button type="button" class="btn ghost sm" id="recBtn">Önerilen sepeti uygula</button>` : ""}${ot.cep ? `<button type="button" class="btn ghost sm" id="clearOT">Tek seferlikleri temizle</button>` : ""}</div>
 <div class="sumbar">${leave || `${sumbar}${warn}
 <button type="button" class="btn" id="buildOk" ${ok ? "" : "disabled"}>${dr.ctx === "app" ? (dirty ? "Değişiklikleri kaydet" : "Kapat") : "Kutuyu onayla"}</button>`}</div>`,
       { back: "__buildBack", step: dr.ctx === "app" ? "" : `4/${obTotal()}`, nav: false });
