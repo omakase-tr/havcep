@@ -641,7 +641,7 @@ function favorites() {
   for (const [k, v] of Object.entries(S.ratings || {})) { const c = (S.rcode || {})[k]; if (v === "bayildi" && c && ITEM[c] && !ITEM[c].gift) out[c] = true; }
   return Object.keys(out).map((c) => ITEM[c]).filter((i) => isAllowed(i));
 }
-/* ------------------------------------------------------------ Advent takvimi (Aralık, tek seferlik) */
+/* ------------------------------------------------------------ Advent Secret Box (Aralık, tek seferlik; içerik gösterilmez) */
 const ADV_MAX = 5;
 function advSeason() {
   const t = today(); let y = t.getFullYear();
@@ -654,8 +654,8 @@ function advCard() {
   const mine = (S.advOrders || []).filter((o) => o.year === se.year);
   const canCancel = today() <= se.cutoff;
   return `<div class="card advc"><div class="row" style="gap:12px;align-items:center"><div style="flex:1"><p class="tiny mut">${today().getFullYear() < se.year ? "Ön sipariş" : "Sipariş açık"}</p>
-<h3 style="margin:2px 0">Aralık ${se.year} Advent takvimi</h3><p class="small mut">24 cep: 1-24 Aralık her gün bir sürpriz. Boya göre içerik, isme özel kutu, kargo dahil.</p>
-<p style="margin-top:6px"><b>${tl(D.pAdv)}</b> <span class="tiny mut">/ adet</span></p></div>${BOX_ART}</div>
+<h3 style="margin:2px 0">Aralık ${se.year} Advent Secret Box</h3><p class="small mut">24 cepli takvim: 1-24 Aralık her gün bir cep. İçinde ne olduğu sürpriz; her cebi açınca görürsün. Kargo dahil.</p>
+<p style="margin-top:6px"><b>${tl(D.pAdv, 0)}</b> <span class="tiny mut">/ adet</span></p></div>${BOX_ART}</div>
 ${mine.map((o) => `<div class="advo"><div><b>${o.qty} × ${o.forWhom === "ben" ? esc(S.dog.name) + " için" : "Hediye: " + esc(o.name)}</b><p class="tiny mut">${SIZE_LABEL[o.size]} · ${fmtShort(se.ship)} kargoya verilir · ${tl(o.total)}</p></div>${canCancel ? `<button type="button" class="link sm" data-advcancel="${o.id}">İptal et</button>` : ""}</div>`).join("")}
 <button type="button" class="btn ${mine.length ? "ghost" : ""}" id="advOpen" style="margin-top:10px">${mine.length ? "Bir tane daha sipariş ver" : "Sipariş ver"}</button>
 <p class="tiny mut center" style="margin-top:6px">Son sipariş ve ücretsiz iptal: ${fmtDate(se.cutoff)}. Abonelikten bağımsızdır.</p></div>`;
@@ -664,17 +664,17 @@ function advForm() {
   const se = advSeason();
   const forWhom = S._advFor || "ben", qty = S._advQty || 1;
   const size = forWhom === "ben" ? dogSize() : (S._advSize || "orta");
-  return shell("Advent takvimi", `
-<div class="hello wait"><div><p class="tiny">Aralık ${se.year}</p><h2>24 günlük sürpriz takvimi</h2><p class="small">${fmtDate(se.ship)} kargoya verilir, 1 Aralık'tan önce kapında.</p></div>${BOX_ART}</div>
+  return shell("Advent Secret Box", `
+<div class="hello wait"><div><p class="tiny">Aralık ${se.year}</p><h2>Advent Secret Box</h2><p class="small">${fmtDate(se.ship)} kargoya verilir, 1 Aralık'tan önce kapında.</p></div>${BOX_ART}</div>
 <label class="f">Kimin için?</label><div class="seg mode">${[["ben", `${esc(S.dog.name)} için`], ["hediye", "Hediye olarak"]].map(([k, l]) => `<button type="button" class="${forWhom === k ? "on" : ""}" data-advfor="${k}" aria-pressed="${forWhom === k}">${l}</button>`).join("")}</div>
 ${forWhom === "hediye" ? `<label class="f" for="advName">Hediye edilecek köpeğin adı</label><input id="advName" maxlength="30" value="${esc(S._advName || "")}" placeholder="Örn. Boncuk">
 <label class="f">Köpeğin boyu</label><div class="chips">${Object.keys(SIZE_LABEL).map((k) => chip(SIZE_LABEL[k], size === k, `data-advsize="${k}"`)).join("")}</div>
 <label class="f" for="advAddr">Teslimat adresi</label><textarea id="advAddr" rows="2" maxlength="200" placeholder="Mahalle, sokak, no, ilçe, il">${esc(S._advAddr || "")}</textarea>
 <label class="f" for="advNote">Hediye notu (isteğe bağlı)</label><input id="advNote" maxlength="80" value="${esc(S._advNote || "")}" placeholder="Kutuya kartla eklenir">`
-  : `<p class="small mut" style="margin-top:8px">İçerik ${esc(gen(S.dog.name))} boyuna (${size} boy) ve alerjilerine göre hazırlanır. Teslimat adresi: ${esc(S.address)}</p>`}
+  : `<p class="small mut" style="margin-top:8px">Kutu ${esc(gen(S.dog.name))} boyuna (${size} boy) ve alerjilerine uygun hazırlanır; içindekiler sürpriz. Teslimat adresi: ${esc(S.address)}</p>`}
 <label class="f">Adet</label><div class="stp"><button type="button" data-advq="-1" ${qty <= 1 ? "disabled" : ""} aria-label="Azalt">−</button><b aria-live="polite">${qty}</b><button type="button" data-advq="1" ${qty >= ADV_MAX ? "disabled" : ""} aria-label="Artır">+</button></div>
 <p class="tiny err" id="advErr" role="alert">${esc(S._advErr || "")}</p>
-<div class="sumbar"><div class="t"><span>${qty} × ${tl(D.pAdv)} · kargo dahil</span><b>${tl(D.pAdv * qty)}</b></div>
+<div class="sumbar"><div class="t"><span>${qty} × ${tl(D.pAdv, 0)} · kargo dahil</span><b>${tl(D.pAdv * qty, 0)}</b></div>
 <button type="button" class="btn" id="advOrder">Siparişi onayla</button><p class="tiny mut center">Prototip: ödeme alınmaz. Canlı sürümde kart ile ödenir. ${fmtDate(se.cutoff)} tarihine kadar ücretsiz iptal.</p></div>`, { back: "__advBack" });
 }
 function keepAdvForm() {
@@ -704,7 +704,7 @@ const RULES = [
   ["puanla", "Cep puanlama", "3", "Bir cebi açtıktan sonra köpeğinin o ürünü nasıl karşıladığını Bayıldı, İdare ya da Sevmedi diye işaretle. Her cep için bir kez puan verilir; puanını sonradan değiştirmek yeni puan kazandırmaz. Bu cevaplar sonraki kutuların seçimine de yön verir.", "takvim", "Takvime git"],
   ["kilo", "Aylık kilo", "10", "Profil sayfasındaki Kilo kartından köpeğinin güncel kilosunu gir. Her takvim ayında bir kez puan verilir. Düzenli kilo kaydı, kutudaki ödül ve çiğneme ürünlerinin boyunu doğru seçmemize yardım eder.", "profil", "Kilo gir"],
   ["profil", "Profilini tamamla", "30", "Profilde pati ölçüsünü (balon ayakkabının bedeni için), sevdiği oyuncak türünü ve oyuncak boyunu doldurduğunda bir kez verilir. Üçü de dolduğu anda puan kendiliğinden eklenir.", "profil", "Profile git"],
-  ["adv", "Advent takvimi", "50", "Kutum sayfasındaki Advent takvimi bölümünden verdiğin her sipariş için puan alırsın; kendi köpeğin için ya da hediye olarak verilen siparişler aynı şekilde sayılır.", "kutu", "Advent takvimine git"],
+  ["adv", "Advent Secret Box", "50", "Kutum sayfasındaki Advent Secret Box bölümünden verdiğin her sipariş için puan alırsın; kendi köpeğin için ya da hediye olarak verilen siparişler aynı şekilde sayılır.", "kutu", "Advent Secret Box'a git"],
 ];
 const inSeason = (d = today()) => iso(d) >= SEASON.start && iso(d) <= SEASON.end;
 const seasonPts = () => (S.points || []).filter((x) => x.d >= SEASON.start && x.d <= SEASON.end);
@@ -767,7 +767,7 @@ function pointChances() {
 /* ---------------------------------------------- ilk açılış tanıtımı */
 const TOUR = [
   { tab: "takvim", title: "Her gün bir cep", text: () => `Kutu gelince Takvim sekmesinde her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
-  { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün ekler, Aralık'ın Advent takvimini sipariş edersin. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
+  { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün ekler, Aralık'ın Advent Secret Box'ını sipariş edersin. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
   { tab: "asi", tab2: "profil", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'deki Abonelik bölümünden bir ay atlayabilir ya da ara verebilirsin.` },
 ];
 function tourSheet() {
@@ -1342,7 +1342,7 @@ document.addEventListener("click", (e) => {
   if (ds.advcancel) {
     const prev = S.advOrders, o = prev.find((x) => String(x.id) === ds.advcancel);
     set({ advOrders: prev.filter((x) => x !== o) });
-    toast(`Advent siparişi iptal edildi (${o.qty} adet).`, { label: "Geri al", run: () => set({ advOrders: prev }) });
+    toast(`Advent Secret Box siparişi iptal edildi (${o.qty} adet).`, { label: "Geri al", run: () => set({ advOrders: prev }) });
     return;
   }
   if (S.tour > 0 && S.step === "app" && !["tourNext", "tourBack", "tourSkip", "tourBg"].includes(el.id)) return; // tanıtım açıkken arkadaki ekran tıklanmaz
@@ -1465,8 +1465,8 @@ document.addEventListener("click", (e) => {
       if (gift && addr.length < 10) { set({ _advErr: "Teslimat adresini eksiksiz yaz." }); $("#advAddr").focus(); break; }
       const o = { id: Date.now(), year: se.year, forWhom: gift ? "hediye" : "ben", name, address: addr, size: gift ? (S._advSize || "orta") : dogSize(), qty, total: D.pAdv * qty, note: gift ? (S._advNote || "").trim() : "", at: iso(today()) };
       set({ advOrders: [...(S.advOrders || []), o], _adv: false, _advErr: "" });
-      award("adv:" + o.id, 50, "Advent takvimi siparişi");
-      toast(`Advent takvimi siparişin alındı: ${qty} adet, ${tl(o.total)}. ${fmtShort(se.ship)} kargoya verilir.`);
+      award("adv:" + o.id, 50, "Advent Secret Box siparişi");
+      toast(`Advent Secret Box siparişin alındı: ${qty} adet, ${tl(o.total)}. ${fmtShort(se.ship)} kargoya verilir.`);
       break;
     }
     case "next": readOb1(); if (ob1Ok()) { const d = S.dog; set({ step: "ob2", dog: { ...d, name: d.name.trim(), weight: String(strictNum(d.weight)), paw: validPaw(d.paw) ? String(strictNum(d.paw)) : d.paw } }); } else render(); break;

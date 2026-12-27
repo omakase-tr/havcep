@@ -1,4 +1,5 @@
 // Otomatik üretildi: Excel modelinden. Elle düzenlemeyin.
+// İstisna (2026-12-27): pAdv 5399 (Advent Secret Box; havcep_fiyat_calismasi.xlsx Advent!B35, kötümser senaryo; kullanıcı kararı).
 // İstisna (2026-12-27): pStd, havcep_fiyat_calismasi.xlsx (Fiyat_ve_Abone!C12, baz senaryo) sonucuna göre elle 3599 yapıldı.
 window.PATIYE_DATA = {
  "source": "kopek_abonelik_model.xlsx (plan adımı 12); pStd: havcep_fiyat_calismasi.xlsx",
@@ -8,7 +9,7 @@ window.PATIYE_DATA = {
  "cepMin": 8,
  "cepMax": 30,
  "cepStd": 15,
- "pAdv": 1499,
+ "pAdv": 5399,
  "hediyeAdet": 2,
  "items": [
   {
