@@ -1,7 +1,8 @@
 // Otomatik üretildi: Excel modelinden. Elle düzenlemeyin.
+// İstisna (2026-12-27): pStd, havcep_fiyat_calismasi.xlsx (Fiyat_ve_Abone!C12, baz senaryo) sonucuna göre elle 3599 yapıldı.
 window.PATIYE_DATA = {
- "source": "kopek_abonelik_model.xlsx (plan adımı 12)",
- "pStd": 1249,
+ "source": "kopek_abonelik_model.xlsx (plan adımı 12); pStd: havcep_fiyat_calismasi.xlsx",
+ "pStd": 3599,
  "hizmet": 149,
  "minSepet": 750,
  "cepMin": 8,

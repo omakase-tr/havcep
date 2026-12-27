@@ -279,10 +279,12 @@ function ageMonths(birth) {
   const b = pd(birth), n = today();
   return (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth() - (n.getDate() < b.getDate() ? 1 : 0);
 }
-const validWeight = (w) => { const k = parseFloat(String(w).replace(",", ".")); return k >= 0.5 && k <= 100; };
+// Yalnızca düz sayı: "12", "12,5". "12abc", "1e1" gibi değerler geçersiz (parseFloat bunları kabul ediyordu)
+const strictNum = (v) => { const t = String(v == null ? "" : v).trim().replace(",", "."); return /^\d+(\.\d+)?$/.test(t) ? +t : NaN; };
+const validWeight = (w) => { const k = strictNum(w); return k >= 0.5 && k <= 100; };
 // Pati ölçüsü: ön patinin en geniş yeri (mm). Ayakkabı bedeli bundan seçilir (tablo TAHMİN; tedarikçinin beden tablosuyla güncellenmeli)
 const BOOT_SIZES = [["XS", 35], ["S", 45], ["M", 55], ["L", 65], ["XL", 75], ["XXL", 130]];
-const validPaw = (v) => { const k = parseFloat(String(v).replace(",", ".")); return k >= 15 && k <= 130; };
+const validPaw = (v) => { const k = strictNum(v); return k >= 15 && k <= 130; };
 const bootSize = (mm) => (validPaw(mm) ? BOOT_SIZES.find(([, max]) => parseFloat(String(mm).replace(",", ".")) <= max)[0] : "");
 const pawText = (mm) => (validPaw(mm) ? `${String(mm).replace(".", ",")} mm · ayakkabı bedeni ${bootSize(mm)}` : "");
 const PAW_HELP = "Köpeğin ayaktayken ön patisini kağıda bastır; izin en geniş yerini cetvelle ölç.";
@@ -1195,7 +1197,7 @@ function cancelScreen() {
   return shell("İptal", `
 <p><b>Gitmene üzüldük.</b> ${lockedDelivery() ? `${fmtDate(nd)} kutusunun ödemesi alındı ve kutu gönderilecek. İptal, sonraki aydan itibaren geçerli olur.` : `${fmtDate(chargeDateOf(nd))} tarihli ödeme alınmadan iptal edersen yeni kutu gönderilmez.`}</p>
 <label class="f">Neden? (isteğe bağlı)</label><div class="chips">${["Pahalı geldi", "Çok ürün birikti", "Köpeğim sevmedi", "Diğer"].map((r) => chip(r, S._reason === r, `data-r="${r}"`)).join("")}</div>
-${S._reason === "Pahalı geldi" ? `<div class="alert warn">${S.plan === "kis" ? `Sepetini küçültebilir ya da Standart pakete (${tl(D.pStd, 0)}/ay) geçebilirsin.` : "2 ay ara verebilirsin; bu sürede ödeme alınmaz."}</div>` : ""}
+${S._reason === "Pahalı geldi" ? `<div class="alert warn">${S.plan === "kis" ? (D.pStd < monthlyPrice() ? `Sepetini küçültebilir ya da Standart pakete (${tl(D.pStd, 0)}/ay) geçebilirsin.` : "Sepetini küçültebilir ya da 2 ay ara verebilirsin; ara süresince ödeme alınmaz.") : `Kişiselleştirilmiş pakette yalnızca istediğin ürünleri seçersin; kutu ${tl(D.minSepet + D.hizmet, 0)}'den başlar. Ya da 2 ay ara verebilirsin; bu sürede ödeme alınmaz.<button type="button" class="btn sm ghost" id="toKis" style="margin-top:8px">Kutumu kendim seçeyim</button>`}</div>` : ""}
 ${S._reason === "Çok ürün birikti" ? `<div class="alert warn">2 ay ara verebilirsin; ödeme alınmaz.</div>` : ""}
 ${S._reason === "Köpeğim sevmedi" ? `<div class="alert warn">Profilden çiğneme ve alerji bilgisini güncellersen sonraki kutu ona göre hazırlanır.</div>` : ""}
 <button type="button" class="btn" id="pause2" ${S.status === "paused" ? "disabled" : ""}>2 ay ara ver</button>
@@ -1274,6 +1276,7 @@ function render() {
   syncBilling(); autoResume(); syncBilling(); cleanOneTime(); // ara bitmeden önce aradaki aylar işlenir
   const app = $("#app");
   const main0 = app.querySelector("main");
+  const tabsX = (app.querySelector("main .tabs") || {}).scrollLeft || 0; // kategori şeridi yeniden çizimde başa dönmesin
   const view = S.step + "/" + S.tab + "/" + (S._cancel ? 1 : 0);
   const keepScroll = view === lastView && main0 ? main0.scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
@@ -1291,6 +1294,8 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
   if (touring) html += tourSheet();
   if (S.step === "app" && profileComplete() && !(S.points || []).some((x) => x.k === "profil")) setTimeout(() => { if (award("profil", 30, "Profil tamamlandı")) render(); }, 0);
   app.innerHTML = html;
+  { const tb = app.querySelector("main .tabs"), on = tb && tb.querySelector(".chip.on");
+    if (tb) { tb.scrollLeft = tabsX; if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 12; } }
   // Ekran okuyucu için başlık sırası: h1'den sonra doğrudan h3 gelirse (bölüm başlığı yoksa) seviye 2 okunur; görünüm değişmez
   { let last = app.querySelector("header h1") ? 1 : 0; app.querySelectorAll("main h1, main h2, main h3").forEach((h) => { let lv = +h.tagName[1]; if (lv > last + 1) { lv = last + 1; h.setAttribute("aria-level", lv); } last = lv; }); }
   if (touring) { const tt = TOUR[Math.min(TOUR.length, S.tour) - 1]; for (const k of [tt.tab, tt.tab2]) { const tb = k && app.querySelector(`nav.tabbar [data-tab="${k}"]`); if (tb) tb.classList.add("tourhi"); } const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
@@ -1450,7 +1455,7 @@ document.addEventListener("click", (e) => {
       toast(`Advent takvimi siparişin alındı: ${qty} adet, ${tl(o.total)}. ${fmtShort(se.ship)} kargoya verilir.`);
       break;
     }
-    case "next": readOb1(); if (ob1Ok()) set({ step: "ob2" }); else render(); break;
+    case "next": readOb1(); if (ob1Ok()) { const d = S.dog; set({ step: "ob2", dog: { ...d, name: d.name.trim(), weight: String(strictNum(d.weight)), paw: validPaw(d.paw) ? String(strictNum(d.paw)) : d.paw } }); } else render(); break;
     case "planNext": if (S.plan === "kis") openBuild("onboard"); else if (S.plan) set({ step: "ob4" }); break;
     case "recBtn": {
       const prev = { ...S.draft.b }; S.draft.b = recommend(); render();
@@ -1512,7 +1517,7 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "saveW": {
-      const kg = parseFloat(($("#newW").value || "").replace(",", "."));
+      const kg = strictNum($("#newW").value);
       if (!validWeight(kg)) { toast("0,5 ile 100 kg arasında bir kilo gir."); break; }
       const old = parseFloat(S.dog.weight) || kg;
       S.weights = [...S.weights, { d: iso(today()), kg }]; S.dog.weight = String(kg);

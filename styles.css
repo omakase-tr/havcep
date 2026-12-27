@@ -44,7 +44,7 @@ ul.dots{margin:8px 0 0 18px;font-size:13px;line-height:1.6}
 .stp button{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--green);background:#fff;color:var(--green);font-size:17px;line-height:1;cursor:pointer}
 .stp button:disabled{opacity:.3;cursor:not-allowed}
 .stp b{min-width:16px;text-align:center}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 28px 6px 0;position:relative;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.tabs::-webkit-scrollbar{display:none}
 .tabs .chip{white-space:nowrap;font-size:12.5px;padding:6px 11px}
 .sumbar{position:sticky;bottom:-16px;border-bottom-left-radius:0;border-bottom-right-radius:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:12px;box-shadow:0 -6px 20px rgba(31,42,38,.06)}
 .sumbar .l{display:flex;justify-content:space-between;font-size:13.5px;margin:2px 0}
