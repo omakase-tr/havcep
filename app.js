@@ -678,12 +678,29 @@ const DOCS = {
 <p><b>7. Satıcı:</b> ${co(COMPANY.unvan, "şirket unvanı")}, ${co(COMPANY.adres, "adres")}, ${co(COMPANY.eposta, "e-posta")}, ${co(COMPANY.tel, "telefon")}.</p></div>`],
   sirket: ["Şirket bilgileri", () => `<div class="card">${[["Unvan", COMPANY.unvan], ["Adres", COMPANY.adres], ["MERSİS no", COMPANY.mersis], ["Vergi dairesi / no", COMPANY.vergi], ["E-posta", COMPANY.eposta], ["Telefon", COMPANY.tel], ["KEP adresi", COMPANY.kep], ["WhatsApp destek", SUPPORT.wa ? "+" + SUPPORT.wa : ""]].map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v ? esc(v) : '<span class="mut">[eklenecek]</span>'}</b></div>`).join("")}</div>`],
 };
-function docScreen() { const [t, body] = DOCS[S._doc]; return shell(t, body(), { back: "__docBack", nav: S.step === "app" }); }
+function docScreen() { const [t, body] = DOCS[S._doc]; return shell(t, `${body()}<button type="button" class="btn ghost" data-go="__docBack" style="margin-top:12px">${S.step === "app" ? "Ayarlar'a dön" : "Kayda dön"}</button>`, { back: "__docBack", nav: S.step === "app" }); }
+// Onay kutuları: bazı tarayıcılar yalnızca "change" gönderir; ikisi birden gelirse ikinci kez işlenmez
+function onCheck(e) {
+  const id = e.target.id, v = e.target.checked;
+  if (id === "ckRenew" || id === "ckKvkk" || id === "ckMkt") {
+    S["_" + id] = v; const f = $("#finish"); if (f) { f.disabled = !finishOk(); $("#addrHint").textContent = finishHint(); }
+    return true;
+  }
+  if (id === "mMail" || id === "mSms") {
+    const k = id === "mMail" ? "mail" : "sms";
+    if (!!(S.consent || {})[k] === v) return true;
+    S.consent = { ...S.consent, [k]: v, mktAt: iso(today()) }; save(); render();
+    toast(v ? "İzin verildi." : (k === "mail" ? "E-posta" : "SMS") + " pazarlama iletilerinden çıktın.");
+    return true;
+  }
+  return false;
+}
+document.addEventListener("change", (e) => { if (e.target && e.target.type === "checkbox") onCheck(e); });
 const finishOk = () => S.address.trim().length >= 10 && !!S._ckRenew && !!S._ckKvkk;
 const finishHint = () => (S.address.trim().length < 10 ? "Devam etmek için adresi yaz." : !S._ckRenew || !S._ckKvkk ? "Devam etmek için otomatik yenileme ve aydınlatma metni kutularını işaretle." : "");
 const validEmail = (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 const validPhone = (v) => !v || /^(\+?90|0)?5\d{9}$/.test(String(v).replace(/[\s()-]/g, ""));
-const contactHint = () => { const c = S.contact || {}; return !validEmail(c.email) ? "E-posta adresi eksik ya da hatalı görünüyor." : !validPhone(c.phone) ? "Telefon numarası 05xx xxx xx xx biçiminde olmalı." : "Yazdıkların otomatik kaydedilir."; };
+const contactHint = () => { const c = S.contact || {}, k = S.consent || {}; return !validEmail(c.email) ? "E-posta adresi eksik ya da hatalı görünüyor." : !validPhone(c.phone) ? "Telefon numarası 05xx xxx xx xx biçiminde olmalı." : k.mail && !c.email ? "Kampanya e-postalarına izin verdin; almak için e-posta adresini yaz." : k.sms && !c.phone ? "Kampanya SMS'lerine izin verdin; almak için telefonunu yaz." : "Yazdıkların otomatik kaydedilir."; };
 /* ---------------------------------------------- WhatsApp destek hattı
    Numara uluslararası biçimde, başında + ve boşluk olmadan yazılır (ör. 905xxxxxxxxx). Boşken düğmeler uyarı verir.
    Çalışma saatleri TAHMİN; gerçek saatlerle değiştirilmeli. */
@@ -1019,7 +1036,7 @@ ${ot.cep ? `${line(`Tek seferlik ek (${ot.cep} ürün)`, "+" + tl(ot.urun), "ot"
     const leave = S._leaveAsk ? `<div class="alert warn">Kaydedilmemiş değişiklikler var.<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="buildOk" ${ok ? "" : "disabled"}>Kaydet</button><button type="button" class="btn sm ghost" id="discard">Kaydetmeden çık</button></div></div>` : "";
     return shell(onlyOnce ? "Tek seferlik ekle" : "Kutunu oluştur", `
 ${allergyNote()}
-${onlyOnce ? "" : `<div class="seg mode" role="tablist"><button type="button" data-mode="duzenli" class="${mode === "duzenli" ? "on" : ""}" aria-pressed="${mode === "duzenli"}">Her ay düzenli gönder</button><button type="button" data-mode="tek" class="${mode === "tek" ? "on" : ""}" aria-pressed="${mode === "tek"}">Tek seferlik ekle${ot.cep ? ` (${ot.cep})` : ""}</button></div>`}
+${onlyOnce ? "" : `<div class="seg mode" role="group" aria-label="Gönderim şekli"><button type="button" data-mode="duzenli" class="${mode === "duzenli" ? "on" : ""}" aria-pressed="${mode === "duzenli"}">Her ay düzenli gönder</button><button type="button" data-mode="tek" class="${mode === "tek" ? "on" : ""}" aria-pressed="${mode === "tek"}">Tek seferlik ekle${ot.cep ? ` (${ot.cep})` : ""}</button></div>`}
 <p class="tiny mut" style="margin:6px 0 8px">${mode === "tek" ? `Tek seferlik ürünler yalnızca <b>${target}</b> tarihli kutuya eklenir, sonraki aylarda gelmez. Ek kargo yok; yalnızca ürün fiyatı ödenir.` : "Seçtiklerin her ay aynı adetle gelir. İstediğin zaman değiştirebilirsin."}</p>
 ${lockedDelivery() ? `<div class="alert info">${fmtDate(lockedDelivery())} kutusu hazırlanıyor ve kilitli. Değişiklikler ${target} kutusundan itibaren geçerli.</div>` : ""}
 <div class="tabs">${CATS.slice(0, 2).map(([k, l]) => chip(l, cat === k, `data-cat="${k}"`)).join("")}${dogSize() !== "orta" ? chip(dogSize() === "mini" ? "Küçük ırka özel" : "Büyük ırka özel", cat === "boy", `data-cat="boy"`) : ""}${CATS.slice(2).map(([k, l]) => chip(l, cat === k, `data-cat="${k}"`)).join("")}</div>
@@ -1415,7 +1432,7 @@ function render() {
   let html;
   if (S.step === "app") {
     if (S.status === "cancelled" && ((S.tab === "kutu" && !S._adv) || S.tab === "abone")) {
-      html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : ""}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Takvim, Aşılar ve Profil sekmeleri kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
+      html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : `${reminderBanner()}${cepEntry()}`}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Elindeki kutunun cepleri, Aşılar ve Profil kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil</button>`}`);
     } else html = screens[S.tab]();
   } else if (S.step === "build") {
@@ -1792,11 +1809,8 @@ document.addEventListener("input", (e) => {
     S.address = e.target.value; save();
     $("#finish").disabled = !finishOk(); $("#addrHint").textContent = finishHint();
   }
-  if (id === "ckRenew" || id === "ckKvkk" || id === "ckMkt") {
-    S["_" + id] = e.target.checked; const f = $("#finish"); if (f) { f.disabled = !finishOk(); $("#addrHint").textContent = finishHint(); }
-  }
+  if (onCheck(e)) return;
   if (id === "cEmail" || id === "cPhone") { S.contact = { ...S.contact, [id === "cEmail" ? "email" : "phone"]: e.target.value.trim() }; save(); const h = $("#cHint"); if (h) h.textContent = contactHint(); }
-  if (id === "mMail" || id === "mSms") { S.consent = { ...S.consent, [id === "mMail" ? "mail" : "sms"]: e.target.checked, mktAt: iso(today()) }; save(); render(); toast(e.target.checked ? "İzin verildi." : (id === "mMail" ? "E-posta" : "SMS") + " pazarlama iletilerinden çıktın."); }
   if (id === "vname" || id === "vdone" || id === "vnext") { const er = $("#vErr"); if (er) er.textContent = ""; keepVacForm(); }
   if (id === "vq") {
     const qq = norm(e.target.value); S._vq = e.target.value;
