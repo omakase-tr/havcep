@@ -1,4 +1,4 @@
-/* havcep - çalışan prototip (v1.3). (Eski adı patiye; kayıtlı verinin kaybolmaması için depolama anahtarı aynı kaldı.) Sunucu yok: veriler bu cihazda (localStorage) saklanır.
+/* havcep - çalışan prototip (v1.4). (Eski adı patiye; kayıtlı verinin kaybolmaması için depolama anahtarı aynı kaldı.) Sunucu yok: veriler bu cihazda (localStorage) saklanır.
    Fiyatlar data.js'den gelir; data.js Excel modelinden üretilir. Irk listesi breeds.js'dedir. */
 "use strict";
 const D = window.PATIYE_DATA;
@@ -331,7 +331,7 @@ function syncBilling() {
   lockPaidBox(); // eski kayıtlarda ödenmiş kutunun içeriği henüz sabitlenmemiş olabilir
   if (S.paidFor && pd(S.paidFor) <= t) { S.lastBox = S.paidFor; S.paidFor = null; ch = true; awardBox(S.lastBox); }
   if (S.skipDate && addDays(pd(S.skipDate), 31) < t) { S.skipDate = null; ch = true; }
-  if (S.lastBox && inSeason(pd(S.lastBox)) && !(S.points || []).some((x) => x.k === "kutu:" + S.lastBox)) awardBox(S.lastBox);
+  if (S.lastBox && !(S.points || []).some((x) => x.k === "kutu:" + S.lastBox)) awardBox(S.lastBox);
   // Son açılıştan bu yana ödeme günü gelmiş kutuları sırayla işle. Uygulama ödeme ile teslimat
   // arasındaki 5 günde hiç açılmadıysa o kutu kaybolmasın; aradaki teslimatlar da sayılsın.
   // Durum (ara, atlama, iptal) yalnızca uygulama açıkken değiştiği için bugünkü durum o günleri de anlatır.
@@ -753,17 +753,27 @@ function award(key, pts, why) {
   save(); pointPop(pts, why);
   return pts;
 }
+// Aynı anda (ya da ekrandaki bildirim kaybolmadan) gelen puanlar tek bildirimde toplanır; ekranı kaplamaz
+let popBatch = null;
 function pointPop(pts, why) {
-  const el = document.createElement("div");
-  el.className = "ppop"; el.setAttribute("role", "status");
-  const prev = [...document.querySelectorAll(".ppop:not(.out)")]; // aynı anda gelenler alt alta
-  el.style.top = (prev.length ? Math.max(...prev.map((p) => parseFloat(p.style.top) + p.offsetHeight)) + 10 : 18) + "px";
-  el.innerHTML = `<b>+${pts}</b> puan<span>${esc(why)}</span>`;
-  document.body.appendChild(el);
-  setTimeout(() => el.classList.add("out"), 1500); setTimeout(() => el.remove(), 1900);
+  if (!popBatch) { popBatch = []; queueMicrotask(flushPop); }
+  popBatch.push([pts, why]);
+}
+function flushPop() {
+  const add = popBatch || []; popBatch = null;
+  let el = document.querySelector(".ppop:not(.out)");
+  if (!el) { el = document.createElement("div"); el.className = "ppop"; el.setAttribute("role", "status"); el._items = []; document.body.appendChild(el); }
+  el._items = el._items.concat(add);
+  const total = el._items.reduce((a, [p]) => a + p, 0);
+  const groups = new Map(); for (const [p, w] of el._items) groups.set(w, (groups.get(w) || 0) + 1);
+  el.innerHTML = `<b>+${total}</b> puan${[...groups].map(([w, n]) => `<span>${n > 1 ? n + " × " : ""}${esc(w)}</span>`).join("")}`;
+  clearTimeout(el._t1); clearTimeout(el._t2);
+  const ms = Math.min(1500 + 600 * (groups.size - 1), 3300);
+  el._t1 = setTimeout(() => el.classList.add("out"), ms); el._t2 = setTimeout(() => el.remove(), ms + 400);
 }
 // Kutu teslim puanı ve 3 aylık seri bonusu
 function awardBox(date) {
+  if (!inSeason(pd(date))) return; // sezon başlamadan teslim edilen kutu bu sezona sayılmaz
   if (!award("kutu:" + date, 100, "Aylık kutu teslim alındı")) return;
   const boxes = (S.points || []).filter((x) => x.k.startsWith("kutu:")).map((x) => x.k.slice(5)).sort();
   let run = 1;
@@ -809,7 +819,7 @@ function earliestHint() {
   const [bd, bdate] = opts.reduce((a, b) => (b[1] < a[1] ? b : a));
   const mine = opts.find(([d]) => d === keep);
   if (!mine || bd === keep || (mine[1] - bdate) / 864e5 < 7) return "";
-  return `<b>En erken kutu için ${bd} gününü seç: ilk kutu ${fmtShort(bdate)} gelir.</b> `;
+  return `<b>En erken kutu için ${bd} gününü seç: ilk kutu ${fmtShort(bdate)} gelir.</b> <button type="button" class="link" data-day="${bd}">${bd} gününü seç</button><br>`;
 }
 // Kişiselleştirilmiş pakette kutu oluşturma da bir adım
 const obTotal = () => (S.plan === "kis" ? 5 : 4);
@@ -862,7 +872,7 @@ const screens = {
 <div class="card"><p class="small">Her kutuda <b>${HEDIYE} özel hediye</b> ücretsiz.</p>
 ${line("Standart · boya göre içerik", `${tl(D.pStd, 0)}/ay`)}${line("Kişiselleştirilmiş · ürünleri sen seç", `${tl(D.minSepet + D.hizmet, 0)}'den`)}</div>
 <button type="button" class="btn" data-go="ob1">Köpeğimi tanıtayım</button>
-<p class="foot">Prototip v0.7 · veriler yalnızca bu cihazda saklanır</p>`, { nav: false });
+<p class="foot">Prototip v1.4 · veriler yalnızca bu cihazda saklanır</p>`, { nav: false });
   },
 
   ob1() {
@@ -1137,9 +1147,11 @@ ${rows ? `<h2 class="sec">Kayıtlar <span class="mut">${S.vaccines.length}</span
     const w = S.weights.slice(-8);
     let spark = "";
     if (w.length > 1) {
-      const ys = w.map((x) => x.kg), mn = Math.min(...ys), mx = Math.max(...ys), sp = mx - mn || 1;
-      const pts = w.map((x, i) => `${(i / (w.length - 1)) * 290 + 5},${55 - ((x.kg - mn) / sp) * 45}`).join(" ");
-      spark = `<svg class="spark" viewBox="0 0 300 60" role="img" aria-label="Kilo geçmişi"><polyline points="${pts}" fill="none" stroke="#2E5E4E" stroke-width="2.5"/></svg><p class="tiny mut">${w.map((x) => String(x.kg).replace(".", ",")).join(" → ")} kg</p>`;
+      const ys = w.map((x) => +x.kg), mn = Math.min(...ys), mx = Math.max(...ys), sp = mx - mn || 1;
+      const X = (i) => (i / (w.length - 1)) * 262 + 19, Y = (k) => 56 - ((k - mn) / sp) * 34;
+      const kgT = (k) => String(Math.round(k * 10) / 10).replace(".", ","), dt = (x) => pd(x.d).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+      const a = w[0], b = w[w.length - 1], diff = Math.round((b.kg - a.kg) * 10) / 10;
+      spark = `<svg class="spark" viewBox="0 0 300 86" role="img" aria-label="Kilo geçmişi: ${esc(w.map((x) => `${dt(x)} ${kgT(x.kg)} kg`).join(", "))}"><polyline points="${w.map((x, i) => `${X(i)},${Y(x.kg)}`).join(" ")}" fill="none" stroke="#2E5E4E" stroke-width="2.5" stroke-linejoin="round"/>${w.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.kg)}" r="${i === w.length - 1 ? 5 : 3.5}" fill="#2E5E4E" stroke="#fff" stroke-width="2"/>`).join("")}<text x="${X(0)}" y="${Y(a.kg) - 10}" text-anchor="start" class="sk">${kgT(a.kg)}</text><text x="${X(w.length - 1)}" y="${Y(b.kg) - 10}" text-anchor="end" class="sk b">${kgT(b.kg)} kg</text><text x="${X(0)}" y="82" text-anchor="start" class="sk d">${esc(dt(a))}</text><text x="${X(w.length - 1)}" y="82" text-anchor="end" class="sk d">${esc(dt(b))}</text></svg><p class="tiny mut">${w.length} ölçüm · ${diff === 0 ? "kilo değişmedi" : `toplam ${diff > 0 ? "+" : "−"}${kgT(Math.abs(diff))} kg`}</p>`;
     }
     return shell("Profil", `${subnav()}
 <div class="card center">${DOG}<h3 style="justify-content:center">${esc(d.name)}</h3><p class="small mut">${esc(d.breed || "Irk girilmedi")} · ${ageText(d.birth) || "yaş girilmedi"} · ${esc(String(d.weight).replace(".", ","))} kg (${sizeClass(d.weight)})${validPaw(d.paw) ? ` · pati ${esc(String(d.paw).replace(".", ","))} mm (${bootSize(d.paw)})` : ""}</p>${toyPrefText() ? `<p class="tiny mut" style="margin-top:4px">Sevdiği oyuncaklar: ${esc(toyPrefText())}</p>` : ""}${S._editDog ? `<div class="pedit"><label class="f" for="pName">Adı</label><input id="pName" value="${esc(S._pName || "")}" maxlength="30" autocomplete="off">
@@ -1640,6 +1652,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
   if (e.target.id === "newW") { e.preventDefault(); $("#saveW").click(); }
   if (e.target.id === "pawP") { e.preventDefault(); $("#savePaw").click(); }
+  if (["pName", "pBirth"].includes(e.target.id)) { e.preventDefault(); $("#saveDog").click(); }
+  if (["vname", "vdone", "vnext"].includes(e.target.id)) { e.preventDefault(); const b = $("#addVac"); if (b) b.click(); }
+  if (e.target.id === "vq") { e.preventDefault(); const vis = [...document.querySelectorAll(".vlist .vopt")].filter((x) => !x.hidden && !x.closest("[hidden]")); const o = vis.find((x) => !x.classList.contains("add")) || vis[0]; if (o) o.click(); }
+  if (e.target.id === "vNextIn") { e.preventDefault(); const b = document.querySelector("[data-vnextsave]"); if (b) b.click(); }
   if (e.target.id === "breedQ") { e.preventDefault(); const f = document.querySelector("#breedRes .bopt"); if (f) f.click(); }
   if (S.step === "ob1" && ["name", "weight", "paw"].includes(e.target.id)) { e.preventDefault(); const n = $("#next"); if (!n.disabled) n.click(); }
 });
