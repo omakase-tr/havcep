@@ -25,12 +25,12 @@
     }
   ],
   "id": "./index.html",
-  "description": "Köpeğine her gün bir cep, her ay bir kutu: takvim kutusu, aşı hatırlatmaları ve puanlar.",
+  "description": "Her ay köpeğine özel bir kutu: aylık kutu, Advent Secret Box, aşı hatırlatmaları ve puanlar.",
   "shortcuts": [
     {
-      "name": "Bugünün cebi",
-      "short_name": "Takvim",
-      "url": "./index.html?ac=takvim",
+      "name": "Profil",
+      "short_name": "Profil",
+      "url": "./index.html?ac=profil",
       "icons": [
         {
           "src": "icon-512.png",

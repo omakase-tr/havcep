@@ -75,7 +75,7 @@ const qs = (i) => ((i.qv ? i.qv[SZ_IDX[dogSize()]] : i.qStd) || 0); // standart 
 // Logo: cepten bakan köpek (ön yüz cep, sarkık kulaklar, dikiş çizgisi)
 const LOGO = (n = 64) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#2E5E4E"/><ellipse cx="15" cy="31" rx="6" ry="12" transform="rotate(18 15 31)" fill="#D9822B"/><ellipse cx="49" cy="31" rx="6" ry="12" transform="rotate(-18 49 31)" fill="#D9822B"/><path d="M15 22h34v16a17 17 0 01-34 0z" fill="#F7F1E3"/><path d="M18 27h28" stroke="#2E5E4E" stroke-width="1.6" stroke-dasharray="2.6 2.2" stroke-linecap="round"/><circle cx="26" cy="36" r="2.4" fill="#1F2A26"/><circle cx="38" cy="36" r="2.4" fill="#1F2A26"/><ellipse cx="32" cy="43" rx="3.4" ry="2.5" fill="#1F2A26"/><path d="M32 45.5v2.5" stroke="#1F2A26" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 const WORD = '<span class="word">hav<b>cep</b></span>';
-const TAGLINE = "Her gün bir cep, her ay bir kutu.";
+const TAGLINE = "Her ay köpeğine özel bir kutu.";
 // "Biliyor muydun?" kartı: öneri değil, köpeklerle ilgili bilgi. Kaynaklar README'de.
 const FACTS = [
   ["Burun izi kimlik gibidir", "Her köpeğin burun yüzeyindeki desen kendine özgüdür; insanlardaki parmak izi gibi."],
@@ -696,6 +696,8 @@ function onCheck(e) {
   return false;
 }
 document.addEventListener("change", (e) => { if (e.target && e.target.type === "checkbox") onCheck(e); });
+// Kutum'daki katlanır içerik: ekran yeniden çizilince açık/kapalı durumu korunur
+document.addEventListener("toggle", (e) => { if (e.target && e.target.classList && e.target.classList.contains("contents")) S._openContents = e.target.open; }, true);
 const finishOk = () => S.address.trim().length >= 10 && !!S._ckRenew && !!S._ckKvkk;
 const finishHint = () => (S.address.trim().length < 10 ? "Devam etmek için adresi yaz." : !S._ckRenew || !S._ckKvkk ? "Devam etmek için otomatik yenileme ve aydınlatma metni kutularını işaretle." : "");
 const validEmail = (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
@@ -737,25 +739,31 @@ function promoSheet() {
 <p class="promoprice"><b>${tl(D.pAdv, 0)}</b> <span class="tiny mut">/ adet · kargo dahil</span></p>
 <div class="tourfoot"><button type="button" class="btn sm ghost" id="promoLater">Şimdi değil</button><button type="button" class="btn sm" id="promoBuy">Satın al</button></div></div>`;
 }
-const advDemoLink = () => (advSaleOpen() && !S._advDemo ? "" : `<p class="center" style="margin-top:14px"><button type="button" class="link sm mut2" id="advDemo">${S._advDemo ? "Demo: satış dönemi görünümünü kapat" : "Demo: Secret Box satış dönemindeymiş gibi göster"}</button></p>`);
-// Kutum'un başı: kutu geldiyse bu ayın cepleri, gelmediyse beklerken köpek bilgisi
-function cepEntry() {
-  const boxDate = currentBoxDate();
-  if (!boxDate) return "";
-  const bk = iso(boxDate), list = boxList(bk);
-  const dayIdx = Math.min(list.length, Math.floor((today() - boxDate) / 864e5) + 1);
-  const openedN = list.filter((_, i) => S.opened[`${bk}:${i + 1}`]).length;
-  const todayOpen = !!S.opened[`${bk}:${dayIdx}`];
-  return `<div class="card cepentry"><div class="row" style="gap:12px;align-items:center"><div style="flex:1"><p class="tiny mut">${fmtShort(boxDate)} kutusu · ${dayIdx}. gün</p>
-<h3 style="margin:2px 0">${todayOpen ? "Bugünün cebi açıldı" : `Bugünün cebi seni bekliyor`}</h3>
-<div class="prog" role="progressbar" aria-label="Açılan cepler" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="${list.length}"><span style="width:${Math.round((openedN / list.length) * 100)}%"></span></div>
-<p class="tiny mut">${openedN}/${list.length} cep açıldı</p></div></div>
-<button type="button" class="btn ${todayOpen ? "ghost" : ""}" data-tab="takvim" id="toCeps" style="margin-top:10px">${todayOpen ? "Ceplere bak" : "Bugünün cebini aç"}</button></div>`;
+const advDemoLink = () => `<p class="center demo" style="margin-top:14px">${advSaleOpen() && !S._advDemo ? "" : `<button type="button" class="link sm mut2" id="advDemo">${S._advDemo ? "Demo: satış dönemi görünümünü kapat" : "Demo: Secret Box satış dönemi"}</button>`}<button type="button" class="link sm mut2" id="advCalDemo">${S._advCal ? "Demo: Advent takvimini kapat" : "Demo: Advent takvimi (Aralık 5. gün)"}</button></p>`;
+// "9 Ocak'a kadar", "3 Ekim'e kadar": ay adının son ünlüsüne göre ek
+const kadar = (d) => { const t = fmtShort(d); return `${t}${/(Eylül|Ekim)$/.test(t) ? "'e" : "'a"} kadar`; };
+// Advent takvimi yalnızca Secret Box'ı kendi köpeği için alanlara: 28 Kasım - 31 Aralık arası (demo ile her zaman)
+const ADV_SALE_TEXT = "1 Ekim - 20 Kasım";
+function advCalYear() {
+  if (S._advCal) return S._advCal.y;
+  const t = today(), y = t.getFullYear(), inWin = t.getMonth() === 11 || (t.getMonth() === 10 && t.getDate() >= 28);
+  return inWin && (S.advOrders || []).some((o) => o.year === y && o.forWhom === "ben") ? y : null;
 }
-const boxDateFact = () => (currentBoxDate() ? "" : factCard());
-function advSeason() {
-  const t = today(); let y = t.getFullYear();
-  if (t > new Date(y, 10, 20)) y += 1; // sipariş son günü 20 Kasım; sonrası gelecek yılın ön siparişi
+const advDay = (y) => (S._advCal ? S._advCal.day : today().getMonth() === 11 && today().getFullYear() === y ? today().getDate() : 0);
+// Kutum'un başındaki Advent kartı. primary: bugünün hediyesi açılmamışsa ana eylem odur.
+function adventEntry() {
+  const y = advCalYear(); if (!y) return { html: "", primary: false };
+  const day = advDay(y), o = S.advOpened || {};
+  if (day < 1) return { html: `<div class="card adve"><p class="tiny mut">Advent Secret Box</p><h3 style="margin:2px 0">Takvimin yolda</h3><p class="small mut">1 Aralık'ta ilk cep açılır. 24 gün boyunca her gün bir hediye.</p></div>`, primary: false };
+  const last = Math.min(day, 24), openedN = Object.keys(o).filter((k) => k.startsWith(y + ":")).length, todayOpen = day > 24 || !!o[`${y}:${day}`];
+  return { primary: !todayOpen, html: `<div class="card adve"><div class="row" style="gap:12px;align-items:center"><div style="flex:1"><p class="tiny mut">Advent Secret Box · ${day > 24 ? "tamamlandı" : `${day}. gün`}</p>
+<h3 style="margin:2px 0">${todayOpen ? (openedN < last ? `${last - openedN} hediye açılmayı bekliyor` : "Bugünün hediyesi açıldı") : "Bugünün hediyesi seni bekliyor"}</h3>
+<div class="prog" role="progressbar" aria-label="Açılan hediyeler" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="24"><span style="width:${Math.round((openedN / 24) * 100)}%"></span></div><p class="tiny mut">${openedN}/24 açıldı</p></div></div>
+<button type="button" class="btn ${todayOpen ? "ghost" : ""}" data-tab="takvim" id="toCeps" style="margin-top:10px">${todayOpen ? "Advent takvimine bak" : `${day}. günün hediyesini aç`}</button></div>` };
+}
+function advSeason(year) {
+  const t = today(); let y = year || t.getFullYear();
+  if (!year && t > new Date(y, 10, 20)) y += 1; // sipariş son günü 20 Kasım; sonrası gelecek yılın ön siparişi
   return { year: y, cutoff: new Date(y, 10, 20), ship: new Date(y, 10, 28) };
 }
 const SIZE_LABEL = { mini: "Mini (10 kg altı)", orta: "Orta (10-25 kg)", "büyük": "Büyük (25 kg üstü)" };
@@ -816,8 +824,8 @@ const RULES = [
   ["seri", "3 ay kesintisiz", "150", "Üç kutu art arda, araya atlanan ya da ara verilen ay girmeden teslim alınırsa bonus eklenir. 3., 6., 9. ve 12. kutuda tekrar kazanılır; yani sezon boyunca kesintisiz devam eden bir abone 4 kez, toplam 600 bonus puan alır.", "abone", "Aboneliğime git"],
   ["asiyap", "Aşı yapıldı", "50", "Aşılar sayfasında tarihi girilmiş bir aşıya 3 gün kala kartında \"Yapıldı olarak işaretle\" düğmesi çıkar. Aşı günü ile 7 gün sonrası arasında işaretlersen 50, daha geç (60 güne kadar) işaretlersen 25 puan alırsın. İşaretleyince bir sonraki aşı tarihi sorulur; karnede yazan tarihi girersen yeni hatırlatma kurulur. Aynı aşı 30 gün içinde ikinci kez puan getirmez.", "asi", "Aşılarıma git"],
   ["vac", "Aşı kaydı", "20", "Aşılar sayfasında \"+ Aşı ekle\" ile geçmişte yapılmış bir aşıyı yapıldığı tarihle birlikte eklediğinde puan alırsın. Böylece karnedeki eski aşıları uygulamaya taşımak da ödüllenir. Sezon boyunca en çok 10 kayıt puan getirir; aynı aşının aynı tarihli kaydı bir kez sayılır.", "asi", "Aşı ekle"],
-  ["cep", "Cep açma", "5", "Kutudaki her cebin bir günü var. Cebi Kutum'daki Bugünün cebini aç düğmesiyle kendi gününde açarsan 5, geç kalıp sonradan açarsan 2 puan alırsın. Standart kutuda 15 cep var; hepsini gününde açan biri yalnızca buradan ayda 75 puan toplar. Kişiselleştirilmiş kutuda cep sayısı seçtiklerine göre 8 ile 30 arasında değişir.", "takvim", "Ceplere git"],
-  ["puanla", "Cep puanlama", "3", "Bir cebi açtıktan sonra köpeğinin o ürünü nasıl karşıladığını Bayıldı, İdare ya da Sevmedi diye işaretle. Her cep için bir kez puan verilir; puanını sonradan değiştirmek yeni puan kazandırmaz. Bu cevaplar sonraki kutuların seçimine de yön verir.", "takvim", "Ceplere git"],
+  ["cep", "Advent cebi", "5", "Advent Secret Box'ı kendi köpeğin için aldıysan 1-24 Aralık her gün Advent takviminde bir hediye cebi açılır. Gününde açarsan 5, sonradan açarsan 2 puan alırsın; 24 günün hepsini gününde açan 120 puan toplar.", "takvim", "Advent takvimine git"],
+  ["puanla", "Advent hediyesini puanla", "3", "Açtığın Advent hediyesini köpeğinin nasıl karşıladığına göre Bayıldı, İdare ya da Sevmedi diye işaretle. Her gün için bir kez puan verilir; seçimini sonradan değiştirebilirsin.", "takvim", "Advent takvimine git"],
   ["kilo", "Aylık kilo", "10", "Profil sayfasındaki Kilo kartından köpeğinin güncel kilosunu gir. Her takvim ayında bir kez puan verilir. Düzenli kilo kaydı, kutudaki ödül ve çiğneme ürünlerinin boyunu doğru seçmemize yardım eder.", "profil", "Kilo gir"],
   ["profil", "Profilini tamamla", "30", "Profilde pati ölçüsünü (balon ayakkabının bedeni için), sevdiği oyuncak türünü ve oyuncak boyunu doldurduğunda her sezon bir kez verilir. Üçü de dolduğu anda puan kendiliğinden eklenir.", "profil", "Profile git"],
   ["adv", "Advent Secret Box", "50", "Kutum sayfasındaki Advent Secret Box bölümünden verdiğin her sipariş için puan alırsın; kendi köpeğin için ya da hediye olarak verilen siparişler aynı şekilde sayılır.", "kutu", "Advent Secret Box'a git"],
@@ -884,8 +892,8 @@ function pointChances() {
 
 /* ---------------------------------------------- ilk açılış tanıtımı */
 const TOUR = [
-  { tab: "kutu", title: "Her gün bir cep", text: () => `Kutu gelince Kutum'un en üstünde "Bugünün cebini aç" çıkar; her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
-  { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün eklersin. Aralık'ın Advent Secret Box'ı satış döneminde burada çıkar. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
+  { tab: "kutu", title: "Sıradaki kutun tek yerde", text: () => `Kutum'da sıradaki kutunun tarihini, tutarını ve içeriğini görürsün. Ödeme günü gelene kadar istediğin gibi değiştirirsin; ${esc(S.dog.name || "köpeğin")} için hazırlanır.` },
+  { tab: "kutu", title: "Aralık'ta 24 günlük sürpriz", text: () => `Advent Secret Box satış döneminde Kutum'da çıkar. Alırsan 1-24 Aralık her gün bir hediye cebi açarsın; içinde ne olduğu açana kadar gizli.` },
   { tab: "asi", tab2: "profil", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'deki Abonelik bölümünden bir ay atlayabilir ya da ara verebilirsin.` },
 ];
 function tourSheet() {
@@ -952,7 +960,7 @@ const screens = {
   welcome() {
     return shell("", `<div class="center" style="padding-top:30px">${LOGO(88)}
 <h1 class="brand">${WORD}</h1>
-<p class="mut" style="margin:8px 0 22px">${TAGLINE}<br>Her ay köpeğine özel bir takvim kutusu.</p></div>
+<p class="mut" style="margin:8px 0 22px">${TAGLINE}<br>Boyuna, alerjilerine ve sevdiklerine göre hazırlanır.</p></div>
 <div class="card"><p class="small">Her kutuda <b>${HEDIYE} özel hediye</b> ücretsiz.</p>
 ${line("Standart · boya göre içerik", `${tl(D.pStd, 0)}/ay`)}${line("Kişiselleştirilmiş · ürünleri sen seç", `${tl(D.minSepet + D.hizmet, 0)}'den`)}</div>
 <button type="button" class="btn" data-go="ob1">Köpeğimi tanıtayım</button>
@@ -994,11 +1002,11 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
     const rec = basketTotals(has ? stripBlocked(S.basket)[0] : recommend());
     return shell("Paketini seç", `
 <button type="button" class="card pick ${S.plan === "std" ? "sel" : ""}" data-plan="std" aria-pressed="${S.plan === "std"}"><h3>Standart <span class="price">${tl(D.pStd, 0)}<small>/ay</small></span></h3>
-<p class="small mut">${D.cepStd} cep. İçerik ${S.dog.name ? esc(gen(S.dog.name)) : "köpeğin"} boyuna göre seçilir (${dogSize()} boy), alerji uyarlaması yapılır; fiyat değişmez.</p>
+<p class="small mut">${D.cepStd} ürün. İçerik ${S.dog.name ? esc(gen(S.dog.name)) : "köpeğin"} boyuna göre seçilir (${dogSize()} boy), alerji uyarlaması yapılır; fiyat değişmez.</p>
 <ul class="dots">${SELLABLE.filter((i) => qs(i)).map((i) => `<li>${qs(i)} × ${esc(nmB(i))}</li>`).join("")}<li><b>${HEDIYE} özel hediye</b></li></ul></button>
 <button type="button" class="card pick ${S.plan === "kis" ? "sel" : ""}" data-plan="kis" aria-pressed="${S.plan === "kis"}"><h3>Kişiselleştirilmiş <span class="price"><small>${has ? "sepetin" : "önerilen"}</small> ${tl(rec.total, 0)}<small>/ay</small></span></h3>
 <p class="small mut">Ürünleri ve adetlerini sen seçersin, fiyat anında hesaplanır. İstersen sadece bir kutuya tek seferlik ürün de eklersin.</p>
-<ul class="dots"><li>Fiyat = seçtiğin ürünler + ${tl(D.hizmet, 0)} (takvim kutusu, kargo, ${HEDIYE} özel hediye)</li><li>En az ${tl(D.minSepet, 0)} ürün, ${D.cepMin}-${D.cepMax} cep</li></ul></button>
+<ul class="dots"><li>Fiyat = seçtiğin ürünler + ${tl(D.hizmet, 0)} (kutu, kargo, ${HEDIYE} özel hediye)</li><li>En az ${tl(D.minSepet, 0)} değerinde, ${D.cepMin}-${D.cepMax} ürün</li></ul></button>
 <button type="button" class="btn" id="planNext" ${S.plan ? "" : "disabled"}>${S.plan === "kis" ? "Kutunu oluştur" : S.plan === "std" ? "Devam" : "Bir paket seç"}</button>`, { back: "ob2", step: `3/${obTotal()}`, nav: false });
   },
 
@@ -1024,14 +1032,14 @@ ${d.pawLater && !d.paw ? `<p class="tiny mut" style="margin-top:4px">Sorun deği
     let warn = "", ok = true;
     if (!onlyOnce) {
       if (!t.okMin) { ok = false; warn = `<div class="alert warn">Her ay gelen ürünler en az ${tl(D.minSepet, 0)} olmalı. ${tl(D.minSepet - t.urun)} daha ekle.</div>`; }
-      else if (t.cep < D.cepMin) { ok = false; warn = `<div class="alert warn">En az ${D.cepMin} cep gerekli (şu an ${t.cep}).</div>`; }
+      else if (t.cep < D.cepMin) { ok = false; warn = `<div class="alert warn">En az ${D.cepMin} ürün gerekli (şu an ${t.cep}).</div>`; }
     }
-    if (full) warn += `<div class="alert info">Kutu en fazla ${D.cepMax} cep alır.</div>`;
+    if (full) warn += `<div class="alert info">Kutu en fazla ${D.cepMax} ürün alır.</div>`;
     const dirty = JSON.stringify(dr.b) !== JSON.stringify(dr.b0) || JSON.stringify(dr.o) !== JSON.stringify(dr.o0);
     const sumbar = onlyOnce
       ? `${line(`Standart paket (her ay)`, tl(D.pStd))}${ot.cep ? line(`Tek seferlik ek (${ot.cep} ürün)`, "+" + tl(ot.urun), "ot") : ""}
 <div class="t"><span>${target} kutusu</span><b>${tl(D.pStd + ot.urun)}</b></div>`
-      : `<div class="t"><span>Aylık toplam<br><span class="tiny mut">${t.cep} cep · kutu, kargo ve ${HEDIYE} hediye dahil</span></span><b id="total">${tl(t.total)}</b></div>
+      : `<div class="t"><span>Aylık toplam<br><span class="tiny mut">${t.cep} ürün · kutu, kargo ve ${HEDIYE} hediye dahil</span></span><b id="total">${tl(t.total)}</b></div>
 ${ot.cep ? `${line(`Tek seferlik ek (${ot.cep} ürün)`, "+" + tl(ot.urun), "ot")}${line(`<b>${target} kutusu</b>`, tl(t.total + ot.urun), "keep")}` : ""}`;
     const leave = S._leaveAsk ? `<div class="alert warn">Kaydedilmemiş değişiklikler var.<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="buildOk" ${ok ? "" : "disabled"}>Kaydet</button><button type="button" class="btn sm ghost" id="discard">Kaydetmeden çık</button></div></div>` : "";
     return shell(onlyOnce ? "Tek seferlik ekle" : "Kutunu oluştur", `
@@ -1068,114 +1076,81 @@ ${line("İlk teslimat", fmtDate(first))}${line("İlk ödeme", chargeDateOf(first
   },
 
   /* ---------------- uygulama içi sekmeler */
+  // Advent takvimi: yalnızca Advent Secret Box'ı kendi köpeği için alanlar. 1-24 Aralık her gün bir hediye.
   takvim() {
-    const boxDate = currentBoxDate();
-    const name = esc(S.dog.name);
-    const nd = nextDelivery();
-    const demoLink = `<p class="center" style="margin-top:14px"><button type="button" class="link sm mut2" id="demoStart">${S.demoDelivered ? "Demo görünümünü kapat" : "Demo: kutu 3 gün önce gelmiş gibi göster"}</button></p>`;
-    if (!boxDate && S.status === "cancelled" && !S.paidFor) {
-      return shell(`${esc(gen(S.dog.name))} cepleri`, `<div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>Aboneliğin iptal edildi</h2><p class="small">Yeniden başlatırsan ilk kutu ${fmtDate(scheduleFrom(addDays(today(), LOCK_DAYS - 1)))} tarihinde gelir.</p></div>${BOX_ART}</div>
-${reminderBanner()}${nextBoxCard()}`, { back: "__toKutu" });
+    const y = advCalYear(), name = esc(S.dog.name);
+    if (!y) return shell("Advent takvimi", `<div class="card empty"><h3>Advent takvimi</h3><p class="small mut">Advent Secret Box aldığında 1-24 Aralık her gün bir hediye cebi burada açılır.</p>${advSaleOpen() ? `<button type="button" class="btn" data-advbuy="1" style="margin-top:10px">Advent Secret Box'a bak</button>` : `<p class="small mut" style="margin-top:6px">Satış dönemi: ${ADV_SALE_TEXT}.</p>`}</div>`, { back: "__toKutu" });
+    const day = advDay(y), opened = (k) => !!(S.advOpened || {})[`${y}:${k}`];
+    if (day < 1) {
+      const left = Math.max(0, Math.round((new Date(y, 11, 1) - today()) / 864e5));
+      return shell("Advent takvimi", `<div class="hello wait"><div><p class="tiny">Aralık ${y} · Advent Secret Box</p><h2>İlk cebe <span>${left}</span> gün</h2><p class="small">Kutun ${fmtDate(advSeason(y).ship)} kargoya verilir. 1 Aralık'tan itibaren her gün bir cebi açın.</p></div>${BOX_ART}</div>`, { back: "__toKutu" });
     }
-    if (!boxDate) {
-      const days = Math.max(0, Math.round((nd - today()) / 864e5));
-      const b0 = paidBox() ? paidBox().base : baseItems();
-      const otHere = nextOneTime();
-      const b = Object.fromEntries(SELLABLE.map((i) => [i.code, (b0[i.code] || 0) + (otHere[i.code] || 0)]));
-      const prev = SELLABLE.filter((i) => b[i.code] > 0);
-      return shell(`${esc(gen(S.dog.name))} cepleri`, `
-<div class="hello wait"><div><p class="tiny">${greeting()}, ${name}!</p><h2>${S.status === "paused" ? "Abonelik duraklatıldı" : days === 0 ? "Kutun bugün geliyor" : `Kutuna <span>${days}</span> gün kaldı`}</h2>
-<p class="small">${fmtDate(nd)} · ${((paidBox() && (S.boxes || {})[iso(nd)]) || cepList(otHere)).length} cep</p></div>${BOX_ART}</div>
-${reminderBanner()}
-<div class="card"><h3>Bu kutuda neler var</h3><div class="peek">${prev.map((i) => `<div class="pk">${picon(i.code, 34)}<span>${esc(nm(i).split("(")[0].trim())}</span><b>×${b[i.code]}</b>${otHere[i.code] ? `<em class="otb">${otHere[i.code] < b[i.code] ? `${otHere[i.code]} tek seferlik` : "tek seferlik"}</em>` : ""}</div>`).join("")}
-${HEDIYE ? `<div class="pk">${picon("J", 34)}<span>Özel hediye</span><b>×${HEDIYE}</b></div>` : ""}</div>
-<p class="tiny mut" style="margin-top:8px">Hangi gün hangi cebin açılacağı sürpriz kalır.</p></div>
-${factCard()}
-${nextBoxCard()}
-${demoLink}`, { back: "__toKutu" });
-    }
-    const bk = iso(boxDate);
-    const list = boxList(bk);
-    S._cepCache = Object.assign(S._cepCache || {}, { [bk]: list });
-    const dayIdx = Math.min(list.length, Math.floor((today() - boxDate) / 864e5) + 1);
-    const sel = Math.min(S._day || dayIdx, dayIdx);
-    const isOpen = (k) => !!S.opened[`${bk}:${k}`];
-    const openedN = list.filter((_, i) => isOpen(i + 1)).length;
-    const p = list[sel - 1];
-    const rk = `${bk}:${sel}`;
-    const cells = list.map((q, i) => {
-      const k = i + 1, open = isOpen(k), future = k > dayIdx, todayC = k === dayIdx;
-      const cls = future ? "lock" : open ? "open" : todayC ? "today" : "missed";
-      const r = S.ratings[`${bk}:${k}`];
-      return `<button type="button" class="pocket ${cls} ${k === sel ? "sel" : ""} ${q.gift ? "giftp" : ""}" data-cep="${k}" ${future ? "disabled" : ""}>
-<span class="vh">${k}. cep${future ? ", henüz açılmadı" : open ? ", açıldı: " + esc(pocketTitle(q)) : todayC ? ", bugünün cebi, açılmayı bekliyor" : ", açılmayı bekliyor"}</span><span class="flap"></span><span class="num" aria-hidden="true">${k}</span>${open ? `<span class="ico" aria-hidden="true">${picon(pocketIconKey(q), 26)}</span>` : future ? `<span class="lk" aria-hidden="true">${LOCK}</span>` : `<span class="tap" aria-hidden="true">${todayC ? "bugün" : "aç"}</span>`}${r === "bayildi" ? '<span class="heart"></span>' : ""}</button>`;
+    const last = Math.min(day, 24), sel = Math.min(S._aday || last, last);
+    const openedN = Array.from({ length: 24 }, (_, i) => opened(i + 1)).filter(Boolean).length;
+    const cells = Array.from({ length: 24 }, (_, i) => {
+      const k = i + 1, o = opened(k), future = k > last, todayC = k === day;
+      return `<button type="button" class="pocket ${future ? "lock" : o ? "open" : todayC ? "today" : "missed"} ${k === sel ? "sel" : ""}" data-aday="${k}" ${future ? "disabled" : ""}><span class="vh">${k}. gün${future ? ", henüz açılmadı" : o ? ", açıldı" : ", açılmayı bekliyor"}</span><span class="flap"></span><span class="num" aria-hidden="true">${k}</span>${todayC ? `<span class="tg" aria-hidden="true">bugün</span>` : ""}</button>`;
     }).join("");
-    const missed = list.map((_, i) => i + 1).filter((k) => k < dayIdx && k !== sel && !isOpen(k));
-    const catchUp = missed.length ? `<div class="catch" role="status"><span><b>${missed.length}</b> cep açılmayı bekliyor</span><button type="button" class="link sm" data-cep="${missed[0]}">${missed[0]}. cebe git ›</button></div>` : "";
-    let main;
-    if (!isOpen(sel)) {
-      main = `<div class="card todaycard closed"><p class="tiny mut">${sel === dayIdx ? "Bugünün cebi" : `${sel}. cep · açmayı unutmuşsun`}</p>
-<div class="bigpocket"><span class="flap"></span><b>${sel}</b></div>
-<button type="button" class="btn" id="openCep" data-n="${sel}">Cebi aç</button>
-<p class="tiny mut center" style="margin-top:6px">${name} hazırsa birlikte açın.</p></div>`;
-    } else {
-      main = `<div class="card todaycard reveal"><div class="rv"><div class="rvicon">${picon(pocketIconKey(p), 64)}</div>
-<div><p class="tiny mut">${sel}. cep · ${pocketKind(p)}</p><h3>${esc(pocketTitle(p))}</h3></div></div>
-<p class="small" style="margin:10px 0 12px">${esc(p.card ? p.card[1] : DAILY_TIPS[p.c] || "")}</p>
-<p class="small"><b>${p.card ? `${name} nasıl buldu?` : `${name} beğendi mi?`}</b></p>
-<div class="faces">${[["bayildi", "Bayıldı"], ["idare", "İdare"], ["sevmedi", "Sevmedi"]].map(([k, l]) => `<button type="button" class="face ${S.ratings[rk] === k ? "on " + k : ""}" data-rate="${k}" data-n="${rk}" data-code="${p.c && !p.gift ? p.c : ""}" aria-pressed="${S.ratings[rk] === k}">${FACE[k]}<span>${l}</span></button>`).join("")}</div>
-${S.ratings[rk] === "bayildi" && p.c && !p.gift ? `<button type="button" class="link sm" data-favadd="${p.c}" style="margin-top:10px">Bir sonraki kutuya da ekle (+${tl(ITEM[p.c].price)})</button>` : ""}
-${S.ratings[rk] === "sevmedi" && p.c && !p.gift ? `<p class="tiny mut" style="margin-top:8px">Not aldık; benzer ürünleri önerilerde geri plana alacağız.</p>` : ""}</div>`;
-    }
-    const tomorrow = dayIdx < list.length ? `<div class="card tease"><span class="qm">?</span><div><b>Yarın ${dayIdx + 1}. cep</b><p class="small mut">${list[dayIdx].gift ? "Yarın özel bir gün; hediye cebi geliyor." : "Ne çıkacağını yarın göreceksiniz."}</p></div></div>`
-      : `<div class="card tease"><span class="qm ok"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>Bu kutunun son cebi bugün</b><p class="small mut">${S.status === "cancelled" && !S.paidFor ? "Abonelik iptal edildiği için yeni kutu gelmeyecek." : S.status === "paused" ? "Abonelik duraklatıldı; yeni kutu ara bitince gelir." : `Sıradaki kutu ${fmtShort(nd)} tarihinde geliyor.`}</p></div></div>`;
-    const favs = favorites();
-    return shell(`${esc(gen(S.dog.name))} cepleri`, `
-<div class="hello"><div class="av">${DOG}</div><div style="flex:1"><p class="tiny">${greeting()}, ${name}!</p><h2>${fmtShort(boxDate)} kutusu · ${dayIdx}. gün</h2>
-<div class="prog" role="progressbar" aria-label="Açılan cepler" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="${list.length}"><span style="width:${Math.round((openedN / list.length) * 100)}%"></span></div>
-<p class="tiny">${openedN}/${list.length} cep açıldı</p></div></div>
-${reminderBanner()}
+    const missed = Array.from({ length: last }, (_, i) => i + 1).filter((k) => k < day && k !== sel && !opened(k)); // bugünün cebi ayrıca gösterilir
+    const rk = `${y}:${sel}`, r = (S.advRatings || {})[rk];
+    const main = !opened(sel)
+      ? `<div class="card todaycard closed"><p class="tiny mut">${sel === day ? "Bugünün hediyesi" : `${sel}. gün · açmayı unutmuşsun`}</p><div class="bigpocket"><span class="flap"></span><b>${sel}</b></div>
+<button type="button" class="btn" data-advopen="${sel}">${sel}. günün hediyesini aç</button><p class="tiny mut center" style="margin-top:6px">Kutudaki ${sel} numaralı cep. ${name} hazırsa birlikte açın.</p></div>`
+      : `<div class="card todaycard reveal"><p class="tiny mut">${sel}. gün açıldı</p><h3>${name} için ${sel}. günün sürprizi</h3>
+<p class="small" style="margin:8px 0 12px"><b>Biliyor muydun?</b> ${esc(FACTS[(sel - 1) % FACTS.length][1])}</p>
+<p class="small"><b>${name} nasıl buldu?</b></p>
+<div class="faces">${[["bayildi", "Bayıldı"], ["idare", "İdare"], ["sevmedi", "Sevmedi"]].map(([k, l]) => `<button type="button" class="face ${r === k ? "on " + k : ""}" data-advrate="${k}" data-n="${rk}" aria-pressed="${r === k}">${FACE[k]}<span>${l}</span></button>`).join("")}</div></div>`;
+    return shell("Advent takvimi", `
+<div class="hello"><div class="av">${DOG}</div><div style="flex:1"><p class="tiny">Aralık ${y} · Advent Secret Box</p><h2>${day > 24 ? "Takvim tamamlandı" : `${day}. gün`}</h2>
+<div class="prog" role="progressbar" aria-label="Açılan cepler" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="24"><span style="width:${Math.round((openedN / 24) * 100)}%"></span></div>
+<p class="tiny">${openedN}/24 hediye açıldı</p></div></div>
 ${main}
-${catchUp}
-<div class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><h3>Takvim</h3><span class="legend"><i class="lg open"></i>açıldı <i class="lg today"></i>bugün <i class="lg lock"></i>yakında</span></div>
+${missed.length ? `<div class="catch" role="status"><span><b>${missed.length}</b> hediye açılmayı bekliyor</span><button type="button" class="link sm" data-aday="${missed[0]}">${missed[0]}. güne git ›</button></div>` : ""}
+<div class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><h3>24 gün</h3><span class="legend"><i class="lg open"></i>açıldı <i class="lg today"></i>bugün <i class="lg lock"></i>yakında</span></div>
 <div class="pockets">${cells}</div></div>
-${tomorrow}
-<div class="card"><h3>${esc(gen(S.dog.name))} bayıldıkları</h3>${favs.length ? `<div class="favs">${favs.map((i) => `<div class="fav">${picon(i.code, 30)}<span>${esc(i.name.split("(")[0].trim())}</span><button type="button" class="link sm" data-favadd="${i.code}">Sonraki kutuya ekle</button></div>`).join("")}</div>` : `<p class="small mut" style="margin-top:4px">Açtığınız ceplere "Bayıldı" dedikçe burada birikir; tek dokunuşla sonraki kutuya ekleyebilirsin.</p>`}</div>
-${nextBoxCard()}
-${demoLink}`, { back: "__toKutu" });
+${day < 24 ? `<div class="card tease"><span class="qm">?</span><div><b>Yarın ${day + 1}. gün</b><p class="small mut">Ne çıkacağı yarın belli olur.</p></div></div>` : ""}`, { back: "__toKutu" });
   },
-
   kutu() {
     if (S._adv) return advForm();
-    const isStd = S.plan === "std";
-    const ot = oneTimeTotals();
-    const ed = editableDelivery();
-    const pb = paidBox();
-    const paidCard = pb && oneTimeTotals(pb.ot).cep ? `<div class="card ot"><h3>Tek seferlik · ${fmtDate(pb.date)} kutusu</h3><p class="tiny mut">Ödemesi alındı, kutu hazırlanıyor.</p><ul class="dots">${SELLABLE.filter((i) => pb.ot[i.code] > 0).map((i) => `<li>${pb.ot[i.code]} × ${esc(nmB(i))}</li>`).join("")}</ul>
-${line("<b>Bu kutunun toplamı</b>", tl(pb.total), "sep")}</div>` : "";
-    const otCard = paidCard + (ot.cep ? `<div class="card ot"><h3>Tek seferlik · ${fmtDate(S.oneTimeFor || ed)} kutusu</h3><ul class="dots">${SELLABLE.filter((i) => S.oneTime[i.code] > 0).map((i) => `<li>${S.oneTime[i.code]} × ${esc(nmB(i))}</li>`).join("")}</ul>
-${line("<b>Bu kutunun toplamı</b>", tl(round2(monthlyPrice() + ot.urun)), "sep")}</div>` : "");
-    const needPaw = (S.plan === "std" || S.basket.W > 0 || (S.oneTime || {}).W > 0) && !validPaw(S.dog.paw);
-    const pawWarn = needPaw ? `<div class="alert warn">Ayakkabının bedeni için ${esc(gen(S.dog.name))} pati ölçüsü gerekli. <button type="button" class="link" data-tab="profil">Profil'de gir</button></div>` : "";
-    const hero = pawWarn + `<div class="hero"><h3>${planName()} · ${tl(monthlyPrice())}/ay</h3><p>Sıradaki teslimat ${fmtDate(nextDelivery())} · ödeme ${fmtDate(chargeDateOf(nextDelivery()))}${lockedDelivery() ? " (alındı, kutu hazırlanıyor)" : ""}</p></div>`;
-    if (isStd) {
-      return shell("Kutum", `${reminderBanner()}${cepEntry()}${hero}
-<div class="card"><h3>Her ay gelenler (${D.cepStd} cep)</h3><ul class="dots">${SELLABLE.filter((i) => qs(i)).map((i) => `<li>${qs(i)} × ${esc(nmB(i))}</li>`).join("")}</ul>${giftRow()}</div>
-<div class="card"><h3>${esc(S.dog.name)} için uyarlamalar</h3><ul class="dots">${stdAdjustments().map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-${otCard}
-<button type="button" class="btn" id="addOnce">Tek seferlik ürün ekle</button>
-<button type="button" class="btn ghost" id="toKis">Kişiselleştirilmiş pakete geç</button>
-${advCard()}${boxDateFact()}${advDemoLink()}`);
-    }
-    const b = S.basket, t = basketTotals(b);
-    return shell("Kutum", `${reminderBanner()}${cepEntry()}${hero}
+    const nd = nextDelivery(), pb = paidBox(), locked = !!lockedDelivery(), ed = editableDelivery();
+    const days = Math.max(0, Math.round((nd - today()) / 864e5)), charge = chargeDateOf(nd);
+    const otNow = nextOneTime(), base = pb ? pb.base : baseItems();
+    const total = pb ? pb.total : round2(monthlyPrice() + oneTimeTotals(otNow).urun);
+    const otLater = locked && iso(ed) !== iso(nd) && S.oneTimeFor === iso(ed) ? S.oneTime : {};
+    const isStd = S.plan === "std", name = esc(S.dog.name);
+    const needPaw = (isStd || S.basket.W > 0 || (S.oneTime || {}).W > 0) && !validPaw(S.dog.paw);
+    const paused = S.status === "paused";
+    const stage = locked ? (days === 0 ? 3 : 2) : 0;
+    const steps = [["Düzenleme", kadar(addDays(charge, -1))], ["Ödeme", fmtShort(charge)], ["Hazırlık", `${LOCK_DAYS} gün`], ["Teslimat", fmtShort(nd)]];
+    const stepper = `<ol class="stepper" aria-label="Kutunun durumu">${steps.map(([t, d], i) => `<li class="${i < stage ? "done" : i === stage ? "now" : ""}"${i === stage ? ' aria-current="step"' : ""}><i aria-hidden="true"></i><b>${t}</b><span>${d}</span></li>`).join("")}</ol>`;
+    const adv = adventEntry(), advPrimary = adv.primary;
+    const cta = S.status === "cancelled" ? ""
+      : isStd ? `<button type="button" class="btn ${advPrimary ? "ghost" : ""}" id="addOnce">${locked ? `${fmtShort(ed)} kutusuna ürün ekle` : "Bu kutuya ürün ekle"}</button>`
+      : `<button type="button" class="btn ${advPrimary ? "ghost" : ""}" id="editBox">${locked ? `${fmtShort(ed)} kutusunu düzenle` : "Kutunu düzenle"}</button><button type="button" class="link sm" id="addOnce" style="display:block;margin:10px auto 0">Yalnızca bir kez ürün ekle</button>`;
+    const statusLine = S.status === "cancelled" ? "Abonelik iptal edildi; bu kutu son kutun."
+      : paused ? `Ara verdin. Kutular ${fmtDate(nd)} kutusuyla yeniden başlar.`
+      : S.skipDate && pd(S.skipDate) > today() && pd(S.skipDate) < nd ? `${fmtShort(pd(S.skipDate))} kutusunu atladın.`
+      : locked ? `Ödemesi alındı, kutun hazırlanıyor. Değişiklikler ${fmtShort(ed)} kutusuna geçer.`
+      : `${fmtShort(charge)} ödeme günü; o güne kadar istediğin gibi değiştirebilirsin.`;
+    const items = SELLABLE.filter((i) => (base[i.code] || 0) > 0);
+    const otItems = SELLABLE.filter((i) => (otNow[i.code] || 0) > 0);
+    const nCount = items.reduce((a, i) => a + base[i.code], 0) + otItems.reduce((a, i) => a + otNow[i.code], 0);
+    const laterItems = SELLABLE.filter((i) => (otLater[i.code] || 0) > 0);
+    const contents = `<details class="card contents"${S._openContents ? " open" : ""}><summary><span><b>Kutunda neler var</b><span class="tiny mut">${nCount} ürün · ${HEDIYE} özel hediye</span></span><span class="chev" aria-hidden="true"></span></summary>
+<ul class="dots">${items.map((i) => `<li>${base[i.code]} × ${esc(nmB(i))}</li>`).join("")}${otItems.map((i) => `<li>${otNow[i.code]} × ${esc(nmB(i))} <span class="tag">yalnızca bu ay</span></li>`).join("")}<li>${HEDIYE} × özel hediye (isme özel, ücretsiz)</li></ul>
+${isStd ? `<p class="tiny mut" style="margin-top:8px">${name} için uyarlandı: ${stdAdjustments().map(esc).join(" ")}</p>` : ""}
+</details>${laterItems.length ? `<div class="card ot"><p class="tiny mut">Sonraki kutu</p><h3 style="margin:2px 0">${fmtDate(ed)} kutusuna eklediklerin</h3><ul class="dots">${laterItems.map((i) => `<li>${otLater[i.code]} × ${esc(nmB(i))}</li>`).join("")}</ul></div>` : ""}`;
+    return shell("Kutum", `${reminderBanner()}${adv.html}
+${needPaw ? `<div class="alert warn">Ayakkabının bedeni için ${esc(gen(S.dog.name))} pati ölçüsü gerekli. <button type="button" class="link" data-tab="profil" data-focus="#pawP">Profil'de gir</button></div>` : ""}
 ${S.pendingBasket ? `<div class="alert info">Profil değişikliğine göre yeni bir öneri var: ${tl(basketTotals(S.pendingBasket).total)}/ay. <button type="button" class="link" id="reviewRec">İncele</button></div>` : ""}
-<div class="card"><h3>Her ay gelenler (${t.cep} cep)</h3><ul class="dots">${SELLABLE.filter((i) => b[i.code] > 0).map((i) => `<li>${b[i.code]} × ${esc(nmB(i))}</li>`).join("")}<li>${HEDIYE} × özel hediye (ücretsiz)</li></ul>
-${line("<b>Aylık toplam</b> <span class=\"tiny mut\">kutu, kargo ve hediyeler dahil</span>", tl(monthlyPrice()), "sep")}</div>
-${otCard}
-<div class="row"><button type="button" class="btn" id="editBox" style="flex:1">Kutunu düzenle</button><button type="button" class="btn ghost" id="addOnce" style="flex:1">Tek seferlik ekle</button></div>
-<button type="button" class="btn ghost" id="toStd">Standart pakete geç (${tl(D.pStd, 0)}/ay)</button>
-${advCard()}${boxDateFact()}${advDemoLink()}`);
+<div class="card nb"><div class="nbtop"><div><p class="tiny mut">Sıradaki kutun</p><h2>${fmtDate(nd)}</h2><p class="small mut">${planName()} · <b class="num">${tl(total)}</b></p></div><div class="count"><b>${days}</b><span>gün</span></div></div>
+${paused || S.status === "cancelled" ? "" : stepper}
+<p class="small nbline">${statusLine}</p>
+${cta}</div>
+${contents}
+${advCard()}${factCard()}
+<p class="center" style="margin-top:14px"><button type="button" class="link sm" data-tab="abone">Paketi değiştir, ay atla ya da ara ver</button></p>
+${advDemoLink()}`);
   },
 
   asi() {
@@ -1331,7 +1306,7 @@ ${ch.length && inSeason() ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div 
 <div class="hero"><h3>${planName()} · aylık</h3><p>Durum: ${st}<br>Sıradaki teslimat ${fmtDate(nd)} · ödeme ${fmtDate(chargeDateOf(nd))}<br>Tutar ${tl(nextBoxPrice())}${oneTimeTotals(nextOneTime()).cep ? " (tek seferlikler dahil)" : ""}</p></div>
 <label class="f">Teslimat günü (her ay)</label>${S.paidFor ? `<p class="tiny mut">${fmtDate(S.paidFor)} kutusunun ödemesi alındı; o kutu bu tarihte gelir. Yeni gün sonraki kutudan itibaren geçerli olur.</p>` : ""}<div class="days chips">${DAYS.map((d) => chip(String(d), S.deliveryDay === d, `data-day="${d}"`)).join("")}</div>
 <div class="list" style="margin-top:10px">
-<button type="button" class="li" data-tab="kutu"><span>Paket ve kutu içeriği</span><span>${planName()} ›</span></button>
+<div class="li"><span>Paket</span><span>${planName()} · ${tl(monthlyPrice(), S.plan === "std" ? 0 : 2)}/ay</span></div>${S.status !== "cancelled" ? `<button type="button" class="li" ${S.plan === "kis" ? 'id="toStd"' : 'id="toKis"'}><span>${S.plan === "kis" ? `Standart pakete geç (${tl(D.pStd, 0)}/ay)` : "Kişiselleştirilmiş pakete geç"}</span><span aria-hidden="true">›</span></button>` : ""}<button type="button" class="li" data-tab="kutu"><span>Kutunun içeriği</span><span aria-hidden="true">›</span></button>
 ${S._editAddr ? `<div class="li col"><label class="f" for="addrIn" style="margin-top:0">Adres</label><textarea id="addrIn" rows="2" maxlength="200">${esc(S.address)}</textarea><div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="addrSave">Kaydet</button><button type="button" class="btn sm ghost" id="addrCancel">Vazgeç</button></div></div>`
       : `<button type="button" class="li" id="addrEdit"><span>Adres</span><span class="ell">${esc(S.address)} ›</span></button>`}
 <div class="li static"><span>Ödeme yöntemi</span><span>Canlı sürümde</span></div></div>
@@ -1432,7 +1407,7 @@ function render() {
   let html;
   if (S.step === "app") {
     if (S.status === "cancelled" && ((S.tab === "kutu" && !S._adv) || S.tab === "abone")) {
-      html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : `${reminderBanner()}${cepEntry()}`}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Elindeki kutunun cepleri, Aşılar ve Profil kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
+      html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : `${reminderBanner()}${adventEntry().html}`}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Aşılar, Profil ve varsa Advent takvimin kullanılmaya devam eder; aşı hatırlatmaları sürer.</p>${S.tab === "kutu" && !S.paidFor ? `<p class="small" style="margin:10px 0">Yeniden başlatırsan ilk kutu <b>${fmtDate(scheduleFrom(addDays(today(), LOCK_DAYS - 1)))}</b> gelir.</p>` : ""}<button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil</button>`}`);
     } else html = screens[S.tab]();
   } else if (S.step === "build") {
@@ -1586,6 +1561,20 @@ document.addEventListener("click", (e) => {
   }
   if (ds.sup && !SUPPORT.wa) { toast("Destek hattı numarası henüz eklenmedi (prototip). Canlı sürümde WhatsApp açılır."); return; }
   if (ds.doc) { set({ _doc: ds.doc }); window.scrollTo(0, 0); return; }
+  if (ds.aday) return set({ _aday: +ds.aday });
+  if (ds.advopen) {
+    const y = advCalYear(), k = +ds.advopen; if (!y) return;
+    S.advOpened = { ...(S.advOpened || {}), [`${y}:${k}`]: 1 }; set({ _aday: k });
+    if (!S._advCal) award(`adv-cep:${y}:${k}`, k === advDay(y) ? 5 : 2, k === advDay(y) ? "Advent cebi gününde açıldı" : "Advent cebi açıldı");
+    return;
+  }
+  if (ds.advrate) {
+    const y = advCalYear(); if (!y) return;
+    S.advRatings = { ...(S.advRatings || {}), [ds.n]: ds.advrate }; set({});
+    if (!S._advCal) award(`adv-puan:${ds.n}`, 3, "Advent hediyesi puanlandı");
+    return;
+  }
+  if (ds.advbuy) { set({ tab: "kutu", _adv: true, _advErr: "" }); window.scrollTo(0, 0); return; }
   if (ds.rule) { return set({ _rule: S._rule === ds.rule ? null : ds.rule }); }
   if (ds.vacdone) {
     const i = +ds.vacdone, v = S.vaccines[i]; if (!v || !vacMarkable(v)) return;
@@ -1700,6 +1689,7 @@ document.addEventListener("click", (e) => {
     }
     case "promoBuy": set({ _promo: false, tab: "kutu", _adv: true, _advErr: "" }); window.scrollTo(0, 0); break;
     case "promoNo": case "promoX": case "promoLater": set({ _promo: false }); break;
+    case "advCalDemo": set(S._advCal ? { _advCal: null, _aday: null } : { _advCal: { y: advSeason().year, day: 5 }, _aday: null }); break;
     case "advDemo": set(S._advDemo ? { _advDemo: false, _promo: false } : { _advDemo: true, _promo: !advMine().length }); break;
     case "mktOff": S.consent = { ...S.consent, mail: false, sms: false, mktAt: iso(today()) }; save(); render(); toast("Tüm pazarlama iletilerinden çıktın. Sipariş ve aşı bildirimleri gelmeye devam eder."); break;
     case "toCancel": set({ tab: "abone", _cancel: true, _reason: null }); window.scrollTo(0, 0); break;
