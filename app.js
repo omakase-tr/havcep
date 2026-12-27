@@ -205,11 +205,15 @@ function load(from) {
   for (const it of window.PATIYE_DATA.items) if (it.tags.some((t) => al.includes(t))) for (const k of ["basket", "oneTime"]) if (s[k] && s[k][it.code]) s[k] = { ...s[k], [it.code]: 0 };
   return s;
 }
+let saveWarned = false;
 function save() {
   const out = {};
   for (const [k, v] of Object.entries(S)) if (!k.startsWith("_")) out[k] = v;
   out.savedAt = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* depolama kapalıysa uygulama yine çalışır */ }
+  try { localStorage.setItem(KEY, JSON.stringify(out)); saveWarned = false; } catch (e) {
+    // depolama kapalı ya da dolu: uygulama çalışmaya devam eder ama kullanıcı bilmeli (oturumda bir kez)
+    if (!saveWarned) { saveWarned = true; setTimeout(() => toast("Değişiklikler bu cihaza kaydedilemedi (depolama dolu ya da gizli mod). Uygulama kapanınca kaybolabilir."), 0); }
+  }
   cloudSave(out);
 }
 // Claude'da yayınlanan sürümde veriler ayrıca kişiye özel bulut kaydında tutulur (telefon değişse ya da tarayıcı verisi silinse de kalır).
@@ -1308,10 +1312,48 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
   lastView = view;
   notifyDue();
   renderedDay = iso(today());
+  armBack();
 }
 // Ana ekrandaki uygulama arka plandan yeniden yüklenmeden dönebilir (özellikle iPhone). Gün değiştiyse ekran, kutu ve ödeme
 // hesapları yenilenir; aynı gün içindeyse yalnızca aşı bildirimi (saat 09:00 geçtiyse) kontrol edilir.
 let renderedDay = null;
+
+/* ---------------------------------------------- telefonun geri tuşu / geri kaydırma hareketi
+   Uygulama içinde gidilecek bir "geri" varsa önce o yapılır; yoksa tarayıcının kendi geri davranışı (uygulamadan çıkış).
+   Yalnızca uygulama kendi penceresindeyken (ana ekran, tarayıcı sekmesi); başka bir sayfaya gömülüyken o sayfanın geçmişine dokunmaz. */
+const HIST = (() => { try { return window.top === window && !!history.pushState; } catch (e) { return false; } })();
+function backAction() {
+  if (S.step === "app" && S.tour > 0) return () => set({ tour: 0, tourDone: true });
+  const b = document.querySelector("header.top .back"); if (b) return () => b.click();
+  if (S.step !== "app") return null;
+  if (S._vform) return () => set({ _vform: false, _vpick: false });
+  if (S._rule) return () => set({ _rule: null });
+  if (S.tab === "abone" || S.tab === "puan") return () => set({ tab: "profil" });
+  if (S.tab !== "takvim") return () => set({ tab: "takvim", _day: null });
+  return null;
+}
+function armBack() {
+  if (!HIST || !backAction()) return;
+  try { if (!(history.state && history.state.hv)) history.pushState({ hv: 1 }, ""); } catch (e) { /* geçmiş kullanılamıyor */ }
+}
+if (HIST) window.addEventListener("popstate", () => {
+  const act = backAction();
+  if (act) { act(); window.scrollTo(0, 0); }
+  else history.back(); // gidilecek iç ekran yok: gerçekten geri (uygulamadan çık)
+});
+
+/* ---------------------------------------------- aynı anda iki pencere (ör. tarayıcı sekmesi ve ana ekran uygulaması)
+   Öbür pencerede kaydedilen veri buraya da alınır; böylece bu pencere eski haliyle kaydedip onu silmez. */
+window.addEventListener("storage", (e) => {
+  if (e.key !== KEY || !e.newValue) return;
+  let data; try { data = JSON.parse(e.newValue); } catch (er) { return; }
+  const a = document.activeElement, typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value;
+  const tab = S.tab, keep = {}; for (const k of Object.keys(S)) if (k.startsWith("_")) keep[k] = S[k];
+  S = load(data);
+  if (S.step === "app" && tab) S.tab = tab;
+  if (typing) Object.assign(S, keep); // yazılan metin kaybolmasın; form açık kalır, veri yine de güncellendi
+  else { render(); toast("Başka bir pencerede yapılan değişiklikler yüklendi."); }
+});
 function refreshIfStale() {
   if (document.visibilityState === "hidden") return;
   if (renderedDay && iso(today()) !== renderedDay) { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.value) return; render(); }
