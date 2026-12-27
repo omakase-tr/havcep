@@ -1213,7 +1213,7 @@ ${opts || `<p class="tiny mut" style="padding:8px 4px">Listede bulunamadı. Aşa
 <button type="button" class="vopt add ${sel === "__other" ? "on" : ""}" data-vtype="__other"><b>+ Kendin ekle</b><span>Karnedeki adı listede yoksa yaz</span></button>
 <p class="tiny mut" style="padding:6px 4px 2px">Türkiye'de köpeklere yaygın yapılan aşı ve uygulamalar. Liste yalnızca yazmayı kolaylaştırır; aşı önermez.</p></div>` : ""}
 ${sel === "__other" ? `<label class="f" for="vname">Aşının ya da uygulamanın adı</label><input id="vname" placeholder="Karnede yazdığı gibi" maxlength="60" value="${esc(S._vname || "")}">` : ""}
-<div class="grid2"><div><label class="f" for="vdone">Yapıldığı tarih</label><input id="vdone" type="date" max="${iso(today())}" value="${esc(S._vdone || "")}"></div>
+<div class="grid2"><div><label class="f" for="vdone">Yapıldığı tarih</label><input id="vdone" type="date" max="${iso(today())}" min="${S.dog.birth || "1990-01-01"}" value="${esc(S._vdone || "")}"></div>
 <div><label class="f" for="vnext">Sonraki tarih</label><input id="vnext" type="date" min="${iso(today())}" value="${esc(S._vnext || "")}"></div></div>
 <p class="tiny mut" style="margin-top:6px">Sonraki tarihi veteriner hekimin belirler; karnede yazar.</p>
 <p class="tiny err" id="vErr"></p>
@@ -1601,6 +1601,7 @@ document.addEventListener("click", (e) => {
   if (ds.vnextsave) {
     const i = +ds.vnextsave, v = S.vaccines[i], val = ($("#vNextIn") || {}).value || "", er = $("#vNextErr");
     if (!val || val <= iso(today())) { if (er) er.textContent = "Bugünden sonraki bir tarih seç."; return; }
+    if (val > iso(addDays(today(), 366 * 3))) { if (er) er.textContent = "Tarih 3 yıldan ileride görünüyor; yılı kontrol et."; return; }
     const list = [...S.vaccines]; list[i] = { ...v, next: val, remind: true };
     set({ vaccines: list, _vNextFor: null }); toast(`Sonraki ${v.name}: ${fmtDate(val)}. 1 gün önce ve aşı günü hatırlatılır.`); return;
   }
@@ -1729,6 +1730,10 @@ document.addEventListener("click", (e) => {
       if (done && done > iso(today())) { err.textContent = "Yapıldığı tarih ileride olamaz; yapılacak aşı için Sonraki tarih alanını kullan."; $("#vdone").focus(); break; }
       if (done && next && next <= done) { err.textContent = "Sonraki tarih, yapıldığı tarihten sonra olmalı."; break; }
       if (next && next < iso(today())) { err.textContent = "Sonraki tarih geçmişte olamaz."; break; }
+      if (done && S.dog.birth && done < S.dog.birth) { err.textContent = `Yapıldığı tarih ${S.dog.name ? gen(S.dog.name) : "köpeğin"} doğum tarihinden (${fmtDate(pd(S.dog.birth))}) önce olamaz.`; $("#vdone").focus(); break; }
+      if (done && done < "1990-01-01") { err.textContent = "Yapıldığı tarihi kontrol et."; $("#vdone").focus(); break; }
+      if (next && next > iso(addDays(today(), 366 * 3))) { err.textContent = "Sonraki tarih 3 yıldan ileride görünüyor; yılı kontrol et."; $("#vnext").focus(); break; }
+      if (S.vaccines.some((v) => norm(v.name) === norm(name) && (v.done || null) === (done || null) && (v.next || null) === (next || null))) { err.textContent = "Bu kayıt zaten listede var."; break; }
       S._vtype = ""; S._vname = ""; S._vdone = ""; S._vnext = ""; S._vq = ""; S._vpick = false; S._vform = false;
       set({ vaccines: [...S.vaccines, { name, done: done || null, next: next || null, remind: true }] });
       if (done) award(`vac:${norm(name)}:${done}`, 20, `${name} kaydı`);
@@ -1739,7 +1744,7 @@ document.addEventListener("click", (e) => {
       const kg = strictNum($("#newW").value);
       if (!validWeight(kg)) { toast("0,5 ile 100 kg arasında bir kilo gir."); break; }
       const old = parseFloat(S.dog.weight) || kg;
-      S.weights = [...S.weights, { d: iso(today()), kg }]; S.dog.weight = String(kg);
+      S.weights = [...S.weights.filter((w) => w.d !== iso(today())), { d: iso(today()), kg }]; S.dog.weight = String(kg); // aynı gün ikinci giriş öncekini düzeltir
       const ch = (kg - old) / old;
       if (Math.abs(ch) >= 0.05 || sizeClass(old) !== sizeClass(kg)) profileChanged();
       S._wNote = Math.abs(ch) >= 0.05 ? `Kilo ${ch > 0 ? "artışı" : "düşüşü"} algılandı (${String(old).replace(".", ",")} → ${String(kg).replace(".", ",")} kg). ${S.plan === "std" ? "Standart pakette ödül miktarı otomatik ayarlanır." : S.pendingBasket ? "Kişiselleştirilmiş kutun için yeni öneri hazırlandı." : "Mevcut sepetin yeni kiloya da uygun."} Kilo değişimi sürüyorsa veterinerine danış.` : "";
