@@ -6,5 +6,62 @@
   "background_color": "#F7F1E3",
   "theme_color": "#2E5E4E",
   "lang": "tr",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "./index.html",
+  "description": "Köpeğine her gün bir cep, her ay bir kutu: takvim kutusu, aşı hatırlatmaları ve puanlar.",
+  "shortcuts": [
+    {
+      "name": "Bugünün cebi",
+      "short_name": "Takvim",
+      "url": "./index.html?ac=takvim",
+      "icons": [
+        {
+          "src": "icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Aşılar",
+      "short_name": "Aşılar",
+      "url": "./index.html?ac=asi",
+      "icons": [
+        {
+          "src": "icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Kutum",
+      "short_name": "Kutum",
+      "url": "./index.html?ac=kutu",
+      "icons": [
+        {
+          "src": "icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

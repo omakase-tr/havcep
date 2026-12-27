@@ -172,7 +172,7 @@ const blank = () => ({
   demoDelivered: null,
 });
 let S = load();
-// Bozuk ya da eski biçimli kayıt (elle düzenlenmiş, yarım kalmış, başka sürümden gelen paylaşım bağlantısı) uygulamayı çökertmesin
+// Bozuk ya da eski biçimli kayıt (elle düzenlenmiş, yarım kalmış, başka sürümden kalmış) uygulamayı çökertmesin
 function sanitize(s) {
   const B = blank(), isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
   const isDate = (x) => { if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false; const [y, m, d] = x.split("-").map(Number), t = new Date(y, m - 1, d); return t.getMonth() === m - 1 && t.getDate() === d; };
@@ -686,44 +686,6 @@ ${S.status === "cancelled" ? `<p class="tiny mut" style="margin-top:8px">Aboneli
 }
 
 /* ------------------------------------------------------------ parçalar */
-/* ---------------------------------------------- başka telefona aktarma */
-// Veriler bağlantının # kısmında taşınır: bu kısım sunucuya hiç gönderilmez, yalnızca telefonda okunur.
-const b64u = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
-const unb64u = (t) => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
-async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
-async function packState() {
-  const out = {}; for (const [k, v] of Object.entries(S)) if (!k.startsWith("_") && k !== "notified") out[k] = v;
-  const raw = new TextEncoder().encode(JSON.stringify(out));
-  if (typeof CompressionStream === "function") { try { return "2." + b64u(await pipe(raw, new CompressionStream("deflate-raw"))); } catch (e) { /* sıkıştırmasız */ } }
-  return "1." + b64u(raw);
-}
-async function unpackState(code) {
-  const [ver, body] = [code.slice(0, 1), code.slice(2)];
-  let bytes = unb64u(body);
-  if (ver === "2") bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
-  const o = JSON.parse(new TextDecoder().decode(bytes));
-  if (!o || typeof o !== "object" || !o.dog) throw new Error("bozuk");
-  return o;
-}
-function shareLink(code) { return location.origin + location.pathname + "#al=" + code; }
-async function checkImport() {
-  const h = location.hash || "";
-  if (!h.startsWith("#al=")) return;
-  let bad = false;
-  try { S._import = await unpackState(decodeURIComponent(h.slice(4))); }
-  catch (e) { S._import = null; bad = true; }
-  try { history.replaceState(null, "", location.pathname); } catch (e) { /* yok */ }
-  render();
-  if (bad) toast("Aktarma bağlantısı bozuk ya da eksik kopyalanmış. Bağlantıyı yeniden iste.");
-}
-function importScreen() {
-  const o = S._import, d = o.dog || {}, mine = S.step === "app" && S.dog.name;
-  return shell("Verileri aktar", `<div class="card center" style="margin-top:12px">${LOGO(64)}<h3 style="justify-content:center;margin-top:10px">${esc(d.name || "Köpek")} bu telefona aktarılsın mı?</h3>
-<p class="small mut">${esc(d.breed || "")}${o.plan ? ` · ${o.plan === "std" ? "Standart" : "Kişiselleştirilmiş"} paket` : ""} · ${(o.vaccines || []).length} aşı kaydı</p></div>
-${mine ? `<div class="alert warn">Bu telefondaki ${esc(gen(S.dog.name))} bilgileri bu bağlantıdakilerle değiştirilecek.</div>` : ""}
-<button type="button" class="btn" id="doImport">Aktar</button><button type="button" class="btn ghost" id="noImport">Vazgeç</button>
-<p class="tiny mut center" style="margin-top:8px">Aktardıktan sonra iki telefon ayrı çalışır; birinde yapılan değişiklik diğerine kendiliğinden geçmez. Güncel hâli tekrar paylaşabilirsin.</p>`, { nav: false });
-}
 /* ---------------------------------------------- puanlar ve 12 aylık yarışma */
 // Sezon tarihleri kampanya takvimine göre buradan değiştirilir.
 const SEASON = { no: 1, start: "2026-12-01", end: "2027-11-30" };
@@ -802,7 +764,7 @@ function pointChances() {
 const TOUR = [
   { tab: "takvim", title: "Her gün bir cep", text: () => `Kutu gelince Takvim sekmesinde her gün bir cep açılır. ${esc(S.dog.name || "Köpeğin")} bir ürünü sevdiyse "Bayıldı" de; sonraki kutular buna göre şekillenir.` },
   { tab: "kutu", title: "Kutu senin elinde", text: () => `Kutum'dan içeriği görür, tek seferlik ürün ekler, Aralık'ın Advent takvimini sipariş edersin. Ödeme teslimattan 5 gün önce alınır; o güne kadar değişiklik serbest.` },
-  { tab: "asi", tab2: "profil", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'den bilgileri eşinle paylaşabilir; aynı yerdeki Abonelik bölümünden bir ay atlayabilir ya da ara verebilirsin.` },
+  { tab: "asi", tab2: "profil", title: "Aşılar ve aile", text: () => `Aşılar'da aşı tarihlerini kaydedip 1 gün önce ve aşı günü hatırlatma alırsın. Profil'deki Abonelik bölümünden bir ay atlayabilir ya da ara verebilirsin.` },
 ];
 function tourSheet() {
   const i = Math.max(0, Math.min(TOUR.length - 1, (S.tour || 1) - 1)), t = TOUR[i], last = i === TOUR.length - 1;
@@ -824,7 +786,7 @@ function earliestHint() {
 // Kişiselleştirilmiş pakette kutu oluşturma da bir adım
 const obTotal = () => (S.plan === "kis" ? 5 : 4);
 function shell(title, body, { back, step, nav = true } = {}) {
-  return `<header class="top">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}</header>${step ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}
+  return `${title || back ? `<header class="top${step ? " wprog" : ""}">${back ? `<button type="button" class="back" data-go="${back}" aria-label="Geri">‹</button>` : ""}<h1>${title}</h1>${step ? `<span class="step">Adım ${step.replace("/", " / ")}</span>` : ""}${step ? `<div class="prog" role="progressbar" aria-label="Kayıt adımları" aria-valuemin="0" aria-valuemax="${step.split("/")[1]}" aria-valuenow="${step.split("/")[0]}"><i style="width:${(+step.split("/")[0] / +step.split("/")[1]) * 100}%"></i></div>` : ""}</header>` : ""}
 <main>${body}</main>${nav ? tabbar() : ""}`;
 }
 const tabOn = (k) => S.tab === k || (k === "profil" && (S.tab === "abone" || S.tab === "puan"));
@@ -843,7 +805,7 @@ function breedPicker() {
   return `<div class="chips">${SPECIAL.map((x) => chip(esc(x.name), b === x.name, `data-breed="${esc(x.name)}"`)).join("")}</div>
 ${b && !SPECIAL.some((x) => x.name === b) ? `<div class="picked"><span>Seçili ırk: <b>${esc(b)}</b></span><button type="button" class="link" data-breed="">Değiştir</button></div>` : ""}
 <input id="breedQ" type="search" placeholder="Irk ara (${BREEDS.length} ırk): örn. king charles" autocomplete="off" enterkeyhint="search" style="margin-top:8px" aria-label="Irk ara">
-<div id="breedRes" class="bres" role="listbox"></div>`;
+<div id="breedRes" class="bres" role="listbox" aria-label="Irk sonuçları"></div>`;
 }
 function breedResults(q) {
   if (!norm(q)) return "";
@@ -1020,8 +982,8 @@ ${demoLink}`);
       const k = i + 1, open = isOpen(k), future = k > dayIdx, todayC = k === dayIdx;
       const cls = future ? "lock" : open ? "open" : todayC ? "today" : "missed";
       const r = S.ratings[`${bk}:${k}`];
-      return `<button type="button" class="pocket ${cls} ${k === sel ? "sel" : ""} ${q.gift ? "giftp" : ""}" data-cep="${k}" ${future ? "disabled" : ""} aria-label="${k}. cep${future ? ", henüz açılmadı" : open ? ", açıldı: " + esc(pocketTitle(q)) : ", açılmayı bekliyor"}">
-<span class="flap"></span><span class="num">${k}</span>${open ? `<span class="ico">${picon(pocketIconKey(q), 26)}</span>` : future ? `<span class="lk">${LOCK}</span>` : `<span class="tap">${todayC ? "bugün" : "aç"}</span>`}${r === "bayildi" ? '<span class="heart"></span>' : ""}</button>`;
+      return `<button type="button" class="pocket ${cls} ${k === sel ? "sel" : ""} ${q.gift ? "giftp" : ""}" data-cep="${k}" ${future ? "disabled" : ""}>
+<span class="vh">${k}. cep${future ? ", henüz açılmadı" : open ? ", açıldı: " + esc(pocketTitle(q)) : todayC ? ", bugünün cebi, açılmayı bekliyor" : ", açılmayı bekliyor"}</span><span class="flap"></span><span class="num" aria-hidden="true">${k}</span>${open ? `<span class="ico" aria-hidden="true">${picon(pocketIconKey(q), 26)}</span>` : future ? `<span class="lk" aria-hidden="true">${LOCK}</span>` : `<span class="tap" aria-hidden="true">${todayC ? "bugün" : "aç"}</span>`}${r === "bayildi" ? '<span class="heart"></span>' : ""}</button>`;
     }).join("");
     const missed = list.map((_, i) => i + 1).filter((k) => k < dayIdx && k !== sel && !isOpen(k));
     const catchUp = missed.length ? `<div class="catch" role="status"><span><b>${missed.length}</b> cep açılmayı bekliyor</span><button type="button" class="link sm" data-cep="${missed[0]}">${missed[0]}. cebe git ›</button></div>` : "";
@@ -1045,7 +1007,7 @@ ${S.ratings[rk] === "sevmedi" && p.c && !p.gift ? `<p class="tiny mut" style="ma
     const favs = favorites();
     return shell(`${esc(gen(S.dog.name))} takvimi`, `
 <div class="hello"><div class="av">${DOG}</div><div style="flex:1"><p class="tiny">${greeting()}, ${name}!</p><h2>${fmtShort(boxDate)} kutusu · ${dayIdx}. gün</h2>
-<div class="prog" role="progressbar" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="${list.length}"><span style="width:${Math.round((openedN / list.length) * 100)}%"></span></div>
+<div class="prog" role="progressbar" aria-label="Açılan cepler" aria-valuenow="${openedN}" aria-valuemin="0" aria-valuemax="${list.length}"><span style="width:${Math.round((openedN / list.length) * 100)}%"></span></div>
 <p class="tiny">${openedN}/${list.length} cep açıldı</p></div></div>
 ${reminderBanner()}
 ${main}
@@ -1116,14 +1078,14 @@ ${canRemind && on ? `<p class="tiny mut vwhen">${fmtShort(addDays(nx, -1))} ve $
     const q = norm(S._vq || "");
     const opts = VACCINE_GROUPS.map(([g, l]) => {
       const items = l.filter(([n, d]) => !q || norm(n + " " + d).includes(q));
-      return items.length ? `<div class="vgrp"><p>${g}</p>${items.map(([n, d]) => `<button type="button" class="vopt ${sel === n ? "on" : ""}" data-vtype="${esc(n)}" role="option" aria-selected="${sel === n}"><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join("")}</div>` : "";
+      return items.length ? `<div class="vgrp"><p>${g}</p>${items.map(([n, d]) => `<button type="button" class="vopt ${sel === n ? "on" : ""}" data-vtype="${esc(n)}" aria-pressed="${sel === n}"><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join("")}</div>` : "";
     }).join("");
     const form = S._vform ? `<div class="card vform" id="vacForm"><div class="vfh"><h3>Yeni kayıt</h3><button type="button" class="link sm" id="vacClose">Kapat</button></div>
 <label class="f" id="vPickL">Aşı türü</label>
-<button type="button" class="picker ${S._vpick ? "open" : ""}" id="vPick" aria-expanded="${!!S._vpick}" aria-labelledby="vPickL">${sel ? `<b>${esc(sel === "__other" ? "Kendin ekle" : sel)}</b>` : `<span class="mut">Listeden seç ya da kendin ekle</span>`}<i aria-hidden="true"></i></button>
-${S._vpick ? `<div class="vlist" role="listbox" aria-label="Aşı türleri"><input id="vq" type="search" aria-label="Aşı ara" placeholder="Ara: kuduz, parazit, karma..." value="${esc(S._vq || "")}" autocomplete="off">
+<button type="button" class="picker ${S._vpick ? "open" : ""}" id="vPick" aria-expanded="${!!S._vpick}" aria-labelledby="vPickL vPick">${sel ? `<b>${esc(sel === "__other" ? "Kendin ekle" : sel)}</b>` : `<span class="mut">Listeden seç ya da kendin ekle</span>`}<i aria-hidden="true"></i></button>
+${S._vpick ? `<div class="vlist" role="group" aria-label="Aşı türleri"><input id="vq" type="search" aria-label="Aşı ara" placeholder="Ara: kuduz, parazit, karma..." value="${esc(S._vq || "")}" autocomplete="off">
 ${opts || `<p class="tiny mut" style="padding:8px 4px">Listede bulunamadı. Aşağıdan kendin ekleyebilirsin.</p>`}
-<button type="button" class="vopt add ${sel === "__other" ? "on" : ""}" data-vtype="__other" role="option"><b>+ Kendin ekle</b><span>Karnedeki adı listede yoksa yaz</span></button>
+<button type="button" class="vopt add ${sel === "__other" ? "on" : ""}" data-vtype="__other"><b>+ Kendin ekle</b><span>Karnedeki adı listede yoksa yaz</span></button>
 <p class="tiny mut" style="padding:6px 4px 2px">Türkiye'de köpeklere yaygın yapılan aşı ve uygulamalar. Liste yalnızca yazmayı kolaylaştırır; aşı önermez.</p></div>` : ""}
 ${sel === "__other" ? `<label class="f" for="vname">Aşının ya da uygulamanın adı</label><input id="vname" placeholder="Karnede yazdığı gibi" maxlength="60" value="${esc(S._vname || "")}">` : ""}
 <div class="grid2"><div><label class="f" for="vdone">Yapıldığı tarih</label><input id="vdone" type="date" max="${iso(today())}" value="${esc(S._vdone || "")}"></div>
@@ -1179,9 +1141,6 @@ ${S.pendingBasket ? `<div class="alert info">Profil değişikliğine göre yeni 
 <label class="f" for="toyNote">Açıklama <span class="mut nocap">(isteğe bağlı)</span></label>
 <textarea id="toyNote" rows="3" maxlength="${NOTE_MAX}" placeholder="Örn. Gıcırtılı toplara bayılır, peluşları 5 dakikada parçalar. Halat oyuncakla çekişmeyi sever.">${esc(d.toyNote || "")}</textarea>
 <p class="tiny mut" style="display:flex;justify-content:space-between;margin-top:4px"><span id="noteSaved">${d.toyNote ? "Kaydedildi" : "Yazdıkların otomatik kaydedilir."}</span><span id="noteCount">${(d.toyNote || "").length}/${NOTE_MAX}</span></p></div>
-${window.claude ? "" : `<div class="card"><h3>Eşinle ya da başka telefonla paylaş</h3><p class="tiny mut">${esc(gen(S.dog.name))} profili, kutun ve aşı kayıtları bir bağlantıya dönüşür. Bağlantıyı diğer telefonda açınca bilgiler oraya aktarılır.</p>
-<button type="button" class="btn sm" id="shareData" style="margin-top:8px">Paylaşım bağlantısı oluştur</button>
-${S._shareLink ? `<textarea id="shareOut" rows="3" readonly aria-label="Paylaşım bağlantısı" style="margin-top:8px;font-size:12px">${esc(S._shareLink)}</textarea><p class="tiny mut" style="margin-top:4px">Bağlantıda adres ve köpek bilgilerin var; yalnızca güvendiğin kişiyle paylaş.</p>` : ""}</div>`}
 <p class="tiny mut" style="margin-top:10px">${S.plan === "std" ? "Standart pakette içerik otomatik uyarlanır, fiyat değişmez." : "Kişiselleştirilmiş pakette öneri gelir; fiyat yalnızca sen onaylarsan değişir. Alerjiyle çakışan ürünler hemen çıkarılır."}</p>
 <button type="button" class="link sm" id="tourAgain" style="display:block;margin:14px auto 0">Uygulama tanıtımını tekrar izle</button>
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil ve baştan başla</button>`}`);
@@ -1200,7 +1159,7 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler bu cihazdan silinecek. 
     return shell("Profil", `${subnav()}
 <div class="hero ptshero"><p class="tiny">${SEASON.no}. sezon · ${fmtR(SEASON.start)} – ${fmtR(SEASON.end)}</p>
 <div class="ptsbig"><b>${total.toLocaleString("tr-TR")}</b><span>puan</span></div>
-<div class="sbar" aria-label="Sezonun yüzde ${Math.round(pct)} kadarı geçti"><i style="width:${pct}%"></i></div>
+<div class="sbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Sezonun geçen kısmı"><i style="width:${pct}%"></i></div>
 <p class="tiny">${before ? "Sezon henüz başlamadı" : after ? "Sezon bitti; kazanan açıklanacak" : `Sezonun bitmesine ${left} gün · bu ay +${month}`}</p></div>
 <div class="card prize"><span class="pic" aria-hidden="true">${picon("J", 40)}</span><div><h3>Sezon ödülü: sürpriz hediye</h3><p class="small">12 ayın sonunda en çok puanı toplayan abone sürpriz bir hediye kazanır. Sıralama canlı sürümde burada görünecek.</p></div></div>
 ${ch.length && inSeason() ? `<h2 class="sec">Şimdi kazanabileceklerin</h2><div class="chances">${ch.join("")}</div>` : ""}
@@ -1319,8 +1278,7 @@ function render() {
   const keepScroll = view === lastView && main0 ? main0.scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   let html;
-  if (S._import) html = importScreen();
-  else if (S.step === "app") {
+  if (S.step === "app") {
     if (S.status === "cancelled" && ((S.tab === "kutu" && !S._adv) || S.tab === "abone")) {
       html = shell(S.tab === "abone" ? "Profil" : "Abonelik iptal edildi", `${S.tab === "abone" ? subnav() : ""}<p style="margin-top:20px">Aboneliğin iptal edildi; yeni ödeme alınmayacak.${S.paidFor ? ` Ödemesi alınmış ${fmtDate(S.paidFor)} kutun yine gelecek.` : ""} Takvim, Aşılar ve Profil sekmeleri kullanılmaya devam eder; aşı hatırlatmaları sürer.</p><button type="button" class="btn" id="reactivate">Aboneliği yeniden başlat</button>${S.tab === "kutu" ? advCard() : ""}
 ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="doReset">Evet, sil</button><button type="button" class="btn sm ghost" id="noReset">Vazgeç</button></div></div>` : `<button type="button" class="btn warn" id="reset">Tüm verileri sil</button>`}`);
@@ -1329,10 +1287,12 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
     if (!S.draft) { S.step = S.plan ? "app" : "ob3"; return render(); }
     html = screens.build();
   } else html = (screens[S.step] || screens.welcome)();
-  const touring = S.step === "app" && S.tour > 0 && !S._import;
+  const touring = S.step === "app" && S.tour > 0;
   if (touring) html += tourSheet();
   if (S.step === "app" && profileComplete() && !(S.points || []).some((x) => x.k === "profil")) setTimeout(() => { if (award("profil", 30, "Profil tamamlandı")) render(); }, 0);
   app.innerHTML = html;
+  // Ekran okuyucu için başlık sırası: h1'den sonra doğrudan h3 gelirse (bölüm başlığı yoksa) seviye 2 okunur; görünüm değişmez
+  { let last = app.querySelector("header h1") ? 1 : 0; app.querySelectorAll("main h1, main h2, main h3").forEach((h) => { let lv = +h.tagName[1]; if (lv > last + 1) { lv = last + 1; h.setAttribute("aria-level", lv); } last = lv; }); }
   if (touring) { const tt = TOUR[Math.min(TOUR.length, S.tour) - 1]; for (const k of [tt.tab, tt.tab2]) { const tb = k && app.querySelector(`nav.tabbar [data-tab="${k}"]`); if (tb) tb.classList.add("tourhi"); } const nx = $("#tourNext"); if (nx && document.activeElement === document.body) nx.focus({ preventScroll: true }); }
   app.classList.toggle("no-nav", !app.querySelector("nav.tabbar"));
   const main = app.querySelector("main");
@@ -1471,21 +1431,6 @@ document.addEventListener("click", (e) => {
       if (b && (b > iso(today()) || b < "1995-01-01")) { set({ _pErr: "Doğum tarihi bugünden sonra olamaz." }); break; }
       set({ dog: { ...S.dog, name: nm2.slice(0, 30), birth: b }, _editDog: false, _pErr: "" }); toast("Bilgiler güncellendi."); break;
     }
-    case "shareData": {
-      packState().then(async (code) => {
-        const url = shareLink(code);
-        S._shareLink = url; render();
-        if (navigator.share) { try { await navigator.share({ title: "havcep", text: `${S.dog.name} için havcep bilgileri. Açınca telefonuna aktarılır:`, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-        try { await navigator.clipboard.writeText(url); toast("Bağlantı kopyalandı. WhatsApp ya da mesajla gönderebilirsin."); }
-        catch (e) { const t = $("#shareOut"); if (t) { t.focus(); t.select(); } toast("Bağlantıyı seçip kopyala."); }
-      });
-      break;
-    }
-    case "doImport": {
-      const o = S._import; S = load(o); save(); lastView = ""; render();
-      toast(`${S.dog.name} bu telefona aktarıldı.`); break;
-    }
-    case "noImport": S._import = null; render(); break;
     case "nextFact": S._fact = (S._fact || 0) + 1; render(); break;
     case "savePaw": {
       const v = ($("#pawP").value || "").replace(",", ".").trim();
@@ -1660,6 +1605,11 @@ document.addEventListener("keydown", (e) => {
   if (S.step === "ob1" && ["name", "weight", "paw"].includes(e.target.id)) { e.preventDefault(); const n = $("#next"); if (!n.disabled) n.click(); }
 });
 
+// Ana ekran simgesine uzun basınca çıkan kısayollar (manifest shortcuts): ?ac=asi gibi doğrudan o sekmeyi açar
+try {
+  const ac = new URLSearchParams(location.search).get("ac");
+  if (ac) { if (S.step === "app" && ["takvim", "kutu", "asi", "profil"].includes(ac)) S.tab = ac; history.replaceState(null, "", location.pathname); }
+} catch (e) { /* adres okunamadı */ }
 render();
 
 // Giriş ekranı: uygulama her açıldığında (oturum başına bir kez) logo ve isim. Dokununca ya da 1,6 sn sonra kapanır.
@@ -1679,5 +1629,3 @@ cloudInit();
 // Bağımsız web sürümünde (GitHub Pages) çevrimdışı açılış için. Claude sayfasında çalışmaz, orada atlanır.
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.claude) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-checkImport();
-window.addEventListener("hashchange", checkImport);
