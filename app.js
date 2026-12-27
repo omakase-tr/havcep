@@ -164,10 +164,10 @@ const blank = () => ({
   advOrders: [],     // Aralık Advent takvimi siparişleri (kendine veya hediye)
   vaccines: [],
   ratings: {},
-  notified: {},
+  notified: {},     // gönderilen aşı bildirimleri (tekrarı önlemek için)
   opened: {},        // takvimde açılan cepler
   boxes: {},         // teslim edilen kutuların sabitlenmiş cep listesi (son 3)
-  rcode: {},         // puanlanan cebin ürün kodu (bayıldıkları listesi için)      // gönderilen aşı bildirimleri (tekrarı önlemek için)
+  rcode: {},         // puanlanan cebin ürün kodu (bayıldıkları listesi için)
   startedAt: null,
   demoDelivered: null,
 });
@@ -477,6 +477,8 @@ function notifyDue() {
   if (S.step !== "app" || notifState() !== "granted") return;
   const hour = new Date().getHours();
   let changed = false;
+  const old = iso(addDays(today(), -60));
+  for (const [k, d] of Object.entries(S.notified || {})) if (!d || d < old) { delete S.notified[k]; changed = true; }
   for (const r of dueReminders()) {
     if (hour < REMIND_HOUR && r.when === "today") continue; // aşı günü bildirimi saat 09:00'dan sonra
     const key = `${r.v.name}|${r.v.next}|${r.when}`;
@@ -1101,7 +1103,7 @@ ${reminderBanner()}
 <div class="card vsum"><div class="vsum-top"><div><p class="tiny mut">Sıradaki</p><h3>${up ? esc(up.name) : S.vaccines.length ? "Planlı aşı yok" : "Henüz kayıt yok"}</h3><p class="small mut">${up ? fmtDate(up.next) : "Karnedeki aşıları ekleyerek başla."}</p></div>
 ${up ? `<div class="count"><b>${upDays}</b><span>gün</span></div>` : ""}</div>
 <div class="grid2" style="margin-top:12px"><button type="button" class="btn sm" id="vacAdd"><span aria-hidden="true">+</span> Aşı ekle</button><button type="button" class="btn sm ghost" id="icsAll" ${anyCal ? "" : "disabled"}>Takvime ekle</button></div>
-<p class="tiny mut vperm">${permTxt}${perm === "default" ? ` · <button type="button" class="link sm" id="notifAsk">İzin ver</button>` : ""} · Aşıdan 1 gün önce ve aşı günü ${REMIND_HOUR}:00</p></div>
+<p class="tiny mut vperm">${permTxt}${perm === "default" ? ` · <button type="button" class="link sm" id="notifAsk">İzin ver</button>` : ""} · Aşıdan 1 gün önce ve aşı günü ${REMIND_HOUR}:00, uygulamayı açtığında. Uygulama kapalıyken de hatırlatma için Takvime ekle; alarm telefonunun takviminde kurulur.</p></div>
 ${form}
 ${rows ? `<h2 class="sec">Kayıtlar <span class="mut">${S.vaccines.length}</span></h2>${rows}` : ""}`);
   },
@@ -1305,7 +1307,19 @@ ${S._confirmReset ? `<div class="alert bad">Tüm veriler silinecek. Emin misin?<
   if (active && view === lastView) { const el = document.getElementById(active); if (el && el.tagName !== "BUTTON") el.focus(); }
   lastView = view;
   notifyDue();
+  renderedDay = iso(today());
 }
+// Ana ekrandaki uygulama arka plandan yeniden yüklenmeden dönebilir (özellikle iPhone). Gün değiştiyse ekran, kutu ve ödeme
+// hesapları yenilenir; aynı gün içindeyse yalnızca aşı bildirimi (saat 09:00 geçtiyse) kontrol edilir.
+let renderedDay = null;
+function refreshIfStale() {
+  if (document.visibilityState === "hidden") return;
+  if (renderedDay && iso(today()) !== renderedDay) { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.value) return; render(); }
+  else notifyDue();
+}
+document.addEventListener("visibilitychange", refreshIfStale);
+window.addEventListener("focus", refreshIfStale);
+setInterval(refreshIfStale, 60000);
 
 /* ------------------------------------------------------------ olaylar */
 document.addEventListener("click", (e) => {
